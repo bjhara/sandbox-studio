@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -19,6 +21,7 @@ import (
 	"github.com/bjhara/sandbox-studio/internal/catalog"
 	"github.com/bjhara/sandbox-studio/internal/gh"
 	"github.com/bjhara/sandbox-studio/internal/launch"
+	"github.com/bjhara/sandbox-studio/internal/logs"
 	"github.com/bjhara/sandbox-studio/internal/run"
 	"github.com/bjhara/sandbox-studio/internal/sbx"
 	"github.com/bjhara/sandbox-studio/internal/script"
@@ -34,6 +37,7 @@ type Server struct {
 	Engine  *launch.Engine
 	Files   fs.FS
 	Version string
+	Log     *slog.Logger
 }
 
 // problem is an error with a status code the page can act on.
@@ -55,6 +59,9 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 			v, err := h(r)
+			if err != nil {
+				s.Log.Warn("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
+			}
 			reply(w, v, err)
 		})
 	}
@@ -94,11 +101,29 @@ func (s *Server) Handler() http.Handler {
 	on("DELETE /api/sandboxes/{id}/ports/{port}", s.box(s.port((*sbx.Client).Unpublish)))
 
 	mux.HandleFunc("GET /api/terminal", s.terminal)
+	mux.HandleFunc("GET /api/log", s.showLog)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		reply(w, nil, &problem{http.StatusNotFound, "There is no such address in the API."})
 	})
 	mux.HandleFunc("/", s.page)
 	return mux
+}
+
+// showLog sends the end of the log as plain text.
+func (s *Server) showLog(w http.ResponseWriter, _ *http.Request) {
+	const most = 256 << 10
+	f, err := os.Open(logs.Path(s.Store.Dir()))
+	if err != nil {
+		http.Error(w, "There is no log yet.", http.StatusNotFound)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	if info, err := f.Stat(); err == nil && info.Size() > most {
+		_, _ = f.Seek(-most, io.SeekEnd)
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.Copy(w, f)
 }
 
 // page serves the frontend. Unknown paths get the start page, because the

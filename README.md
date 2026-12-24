@@ -104,6 +104,8 @@ Log in with the commands in the table above, over SSH. A login page that wants t
 
 Settings, templates (one YAML file each) and the signing key are in `%AppData%\sandbox-studio` on Windows and `~/.config/sandbox-studio` on Linux. Use `--data` for another folder and `--port` for another port. Environment variables in a template are stored as plain text.
 
+If something goes wrong, look in `sandbox-studio.log` in the same folder, or open it from **Settings**. It holds no tokens, tasks or variable values, but it does name your sandboxes and repositories.
+
 ## Build it yourself
 
 You need [Git](https://git-scm.com/), [Go](https://go.dev/dl/) 1.26 or later and [Node.js](https://nodejs.org/) 24 or later. On Windows:

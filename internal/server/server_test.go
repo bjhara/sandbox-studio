@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -22,6 +23,7 @@ import (
 	"github.com/bjhara/sandbox-studio/internal/fake"
 	"github.com/bjhara/sandbox-studio/internal/gh"
 	"github.com/bjhara/sandbox-studio/internal/launch"
+	"github.com/bjhara/sandbox-studio/internal/logs"
 	"github.com/bjhara/sandbox-studio/internal/sbx"
 	"github.com/bjhara/sandbox-studio/internal/spec"
 	"github.com/bjhara/sandbox-studio/internal/store"
@@ -33,6 +35,7 @@ type rig struct {
 	app     *Server
 	url     string
 	prompts []string
+	log     bytes.Buffer
 }
 
 func newRig(t *testing.T) *rig {
@@ -43,10 +46,12 @@ func newRig(t *testing.T) *rig {
 		t.Fatal(err)
 	}
 	r := &rig{t: t, world: w}
-	cloud, hub := &sbx.Client{Run: w}, &gh.Client{Run: w}
-	engine := &launch.Engine{Sbx: cloud, GH: hub, Store: st, Run: w}
+	log := slog.New(slog.NewTextHandler(&r.log, nil))
+	programs := logs.Runner{Next: w, Log: log}
+	cloud, hub := &sbx.Client{Run: programs}, &gh.Client{Run: programs}
+	engine := &launch.Engine{Sbx: cloud, GH: hub, Store: st, Run: programs, Log: log}
 	engine.Prompt = func(_ context.Context, _, _, p string) error { r.prompts = append(r.prompts, p); return nil }
-	r.app = &Server{Sbx: cloud, GH: hub, Store: st, Engine: engine, Version: "test",
+	r.app = &Server{Sbx: cloud, GH: hub, Store: st, Engine: engine, Version: "test", Log: log,
 		Files: fstest.MapFS{"index.html": {Data: []byte("<title>start</title>")}, "assets/a.js": {Data: []byte("js")}}}
 	srv := httptest.NewServer(Guard("tok", r.app.Handler()))
 	t.Cleanup(srv.Close)
@@ -437,5 +442,28 @@ func TestTerminal(t *testing.T) {
 	}
 	if !strings.Contains(seen.String(), "you said: hello") {
 		t.Errorf("output %q", seen.String())
+	}
+}
+
+func TestSecretsStayOutOfTheLog(t *testing.T) {
+	r := newRig(t)
+	r.world.FailScript = "setup.sh"
+	s := request("quiet")
+	s.Repo = spec.Repo{Mode: spec.RepoExisting, FullName: "octo/webshop"}
+	s.Env = []spec.EnvVar{{Key: "API_KEY", Value: "s3cret-env"}}
+	s.Setup, s.Claude.FirstPrompt, s.Claude.Instructions = "echo s3cret-setup", "s3cret-task", "s3cret-instructions"
+	r.launch(s, "")
+	r.do("POST", "/api/fix/github-access", nil)
+	r.do("POST", "/api/sandboxes/sbx_9999/stop", nil)
+	got := r.log.String()
+	for _, bad := range []string{"s3cret", "gho_fake", "PRIVATE KEY"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("%q was logged:\n%s", bad, got)
+		}
+	}
+	for _, want := range []string{"sbx create", "step=setup status=warning", "path=/api/sandboxes/sbx_9999/stop"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q is missing in:\n%s", want, got)
+		}
 	}
 }
