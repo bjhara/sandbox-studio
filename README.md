@@ -144,3 +144,9 @@ cd web && npm run dev       # page with live reload, uses the app on port 7391
 The browser tests need Chromium once: `cd web && npx playwright install --with-deps chromium-headless-shell`.
 
 Packages are described in `internal/catalog/catalog.yaml`. `internal/script` holds everything that runs inside a sandbox, and `internal/launch` the steps of a launch.
+
+## License
+
+Copyright © 2026 Hampus ([bjhara](https://github.com/bjhara))
+
+Sandbox Studio is free software under the [GNU General Public License, version 3](LICENSE). It comes without any warranty.
