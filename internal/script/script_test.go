@@ -1,0 +1,148 @@
+package script
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/bjhara/sandbox-studio/internal/catalog"
+	"github.com/bjhara/sandbox-studio/internal/spec"
+	"github.com/bjhara/sandbox-studio/internal/store"
+)
+
+const hostile = "it's \"$(touch pwned)\" `touch pwned` \\ EOF_B64\nEOF_B64\n$HOME"
+
+func bash(t *testing.T, home, script string, args ...string) (string, error) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("scripts run inside Linux sandboxes")
+	}
+	cmd := exec.Command("bash", append(args, "-s")...)
+	cmd.Stdin = strings.NewReader(script)
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	cmd.Dir = home
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func everything(t *testing.T) []catalog.Entry {
+	t.Helper()
+	var all []spec.Package
+	for _, e := range catalog.All {
+		all = append(all, spec.Package{ID: e.ID})
+	}
+	entries, err := catalog.Resolve(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return entries
+}
+
+func TestScriptsAreValidBash(t *testing.T) {
+	s := spec.Default()
+	s.Claude.Instructions, s.Claude.Model, s.Claude.PermissionMode = hostile, "opus", spec.PermPlan
+	id := Identity{Name: hostile, Email: "a@b.c", SigningKey: "KEY\n", SigningPub: "ssh-ed25519 AAAA"}
+	for name, body := range map[string]string{
+		"claude": Claude(s, everything(t)), "git": Git(id), "packages": Packages(everything(t)),
+		"packages+start": Packages(everything(t)) + StartServices, "none": Packages(nil),
+		"clone": Clone("o/r", "feature/x"), "init": InitRepo("o/r", hostile, hostile, everything(t)),
+		"setup": Setup(hostile), "check": Check(s, true), "work": WorkState,
+	} {
+		if out, err := bash(t, t.TempDir(), body, "-n"); err != nil {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+}
+
+func TestGitIdentityAndSigning(t *testing.T) {
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	private, public, err := st.SigningKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	id := Identity{Name: "O'Neil $(touch pwned)", Email: "o@example.com", SigningKey: private, SigningPub: public}
+	// Run it twice: every script must be repeatable.
+	body := Git(id) + Git(id) + `cd "$HOME"; git init -q r; cd r; git commit -q --allow-empty -m x; git log -1 --format='%G?|%an|%ae'`
+	out, err := bash(t, home, body)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if want := "G|O'Neil $(touch pwned)|o@example.com"; !strings.Contains(out, want) {
+		t.Errorf("got %q, want %q", out, want)
+	}
+	if info, err := os.Stat(filepath.Join(home, ".config/sandbox-studio/signing_key")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the private key must only be readable by its owner: %v %v", info.Mode(), err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "pwned")); err == nil {
+		t.Error("text from the user was executed")
+	}
+}
+
+func TestPackageFailuresAreReported(t *testing.T) {
+	entries := []catalog.Entry{
+		{ID: "a", Name: "Good", Run: "true\n"},
+		// The first command fails and the last succeeds, which must still count as a failure.
+		{ID: "b", Name: "Broken", Run: "echo the reason\nfalse\ntrue\n"},
+		{ID: "c", Name: "Later", Run: "true\n"},
+	}
+	home := t.TempDir()
+	// Do not touch the real /etc of the computer running the tests.
+	body := strings.ReplaceAll(Packages(entries), "/etc/sandbox-persistent.sh", "$HOME/persistent.sh")
+	out, err := bash(t, home, body)
+	if err == nil {
+		t.Error("a failed package must fail the script")
+	}
+	for _, want := range []string{"✓ Good", "✗ Broken failed:", "the reason", "✓ Later"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, ".config/sandbox-studio/services.sh")); err != nil {
+		t.Error("the rest of the setup must still happen:", err)
+	}
+}
+
+func TestSetupStopsAtTheFirstError(t *testing.T) {
+	body := strings.ReplaceAll(Setup("echo one\nfalse\necho two"), Workspace, "$HOME")
+	out, err := bash(t, t.TempDir(), body)
+	if err == nil || !strings.Contains(out, "one") || strings.Contains(out, "two") {
+		t.Errorf("err=%v out=%q", err, out)
+	}
+}
+
+func TestAttributionIsOffUnlessAsked(t *testing.T) {
+	s := spec.Default()
+	off := Claude(s, nil)
+	s.Claude.Attribution = true
+	if off == Claude(s, nil) {
+		t.Error("the setting has no effect")
+	}
+	if !strings.Contains(Check(spec.Default(), false), "attribution") {
+		t.Error("the final check must cover attribution")
+	}
+}
+
+func TestWorkState(t *testing.T) {
+	home := t.TempDir()
+	setup := `set -e; git config --global user.name x; git config --global user.email x@x; cd "$HOME"
+git init -q --bare remote.git; mkdir ws; cd ws; git clone -q ../remote.git app 2>/dev/null; cd app
+git commit -q --allow-empty -m one; git push -q origin HEAD 2>/dev/null
+git commit -q --allow-empty -m two; touch new
+`
+	out, err := bash(t, home, setup+strings.ReplaceAll(WorkState, Workspace, home+"/ws"))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{`"path": "app"`, `"uncommitted": 1`, `"unpushed": 1`, `"remote": true`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s in %s", want, out)
+		}
+	}
+}
