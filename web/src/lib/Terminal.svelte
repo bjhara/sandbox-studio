@@ -82,6 +82,8 @@
 
 <style>
   .frame { display: flex; flex-direction: column; min-height: 0; background: #0a1416; border-radius: 10px; overflow: hidden; }
-  .term { flex: 1; min-height: 0; padding: 0.6rem 0 0.4rem 0.7rem; }
+  .term { flex: 1; min-height: 0; }
+  /* The fit addon only accounts for padding on this element, not on its parent. */
+  .term :global(.xterm) { height: 100%; padding: 0.6rem 0 0.4rem 0.7rem; }
   .ended { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.5rem 0.75rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0 0 10px 10px; }
 </style>

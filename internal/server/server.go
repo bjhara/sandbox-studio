@@ -520,15 +520,16 @@ func (s *Server) box(h func(*http.Request, string) (any, error)) handler {
 func (s *Server) startBox(r *http.Request, id string) (any, error) {
 	// Any command wakes a stopped sandbox; this one also revives databases. A
 	// sandbox that is still on its way down has to get there first.
-	for wait := time.Second; ; wait *= 2 {
+	deadline := time.Now().Add(3 * time.Minute)
+	for {
 		_, err := s.Sbx.Script(r.Context(), id, script.StartServices, nil)
-		if err == nil || !strings.Contains(err.Error(), "is stopping") || wait > 16*time.Second {
+		if err == nil || !strings.Contains(err.Error(), "is stopping") || time.Now().After(deadline) {
 			return nil, err
 		}
 		select {
 		case <-r.Context().Done():
 			return nil, r.Context().Err()
-		case <-time.After(wait):
+		case <-time.After(2 * time.Second):
 		}
 	}
 }

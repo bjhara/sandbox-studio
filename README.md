@@ -1,5 +1,119 @@
 # Sandbox Studio
 
-Launch Docker cloud sandboxes for Claude Code from a local web page.
+A local web page for starting Docker cloud sandboxes with Claude Code. Pick a template, choose a repository, press Launch.
 
-Under construction.
+It makes sure, every time, that:
+
+- you are logged in to Docker, Claude and GitHub before anything is created
+- Claude does not credit itself in commits and pull requests (a setting, off by default)
+- commits have your name and are signed
+
+![A finished launch](docs/launch.png)
+
+You can choose size, lifetime, detach keys, packages with versions, an existing or new GitHub repository, Claude's model, permissions and instructions, a first task, environment variables, setup commands and network rules. Everything except the name and the repository can be saved as a template.
+
+![Claude in the browser](docs/sandbox.png)
+
+## Install on Windows
+
+You need Windows 11 on an Intel or AMD processor.
+
+1. Install the two programs it uses, then open a new terminal:
+
+   ```powershell
+   winget install -h Docker.sbx
+   winget install GitHub.cli
+   ```
+
+2. Download `sandbox-studio.exe` from the [latest release](../../releases/latest) and run it. Your browser opens. Keep the terminal window open while you use it.
+
+   The program is not code signed, so Windows may warn about it the first time.
+
+3. The start page lists what is left to set up, with a button for each:
+
+   | | What the button does | By hand |
+   |---|---|---|
+   | Docker | Signs in | `sbx login` |
+   | Claude | Stores your subscription login for all sandboxes | `sbx --cloud secret set anthropic --oauth` |
+   | GitHub | Signs in | `gh auth login` |
+   | GitHub in sandboxes | Stores your `gh` login for all sandboxes | |
+   | Signed commits | Adds a signing key made for this app to your GitHub account | see below |
+
+## Signed commits
+
+The app makes its own SSH key the first time it starts. It can only sign. It gives no access to your repositories, but it is copied into each sandbox that signs commits, so a program there could sign as you.
+
+Adding it to GitHub needs a permission that `gh` does not ask for by default. The button takes you through it. By hand:
+
+```console
+gh auth refresh -h github.com -s admin:ssh_signing_key
+```
+
+or paste the public key from **Settings** on [GitHub's key page](https://github.com/settings/ssh/new) with the type **Signing key**. GitHub only shows a commit as verified if its email address belongs to your account.
+
+## Leaving and coming back
+
+Press the detach keys (Ctrl+X, Ctrl+D unless you change them) to leave Claude working. Closing the browser tab does the same. Each sandbox page has the command for attaching from your own terminal, an SSH address and a VS Code link.
+
+When the time is up, a sandbox stops and keeps its files, unless you chose to delete it. Stop and Delete look for work that is not pushed first.
+
+## Prebuilt templates
+
+**Prebuild** on the Templates page installs a template's packages in a temporary sandbox and saves the result with Docker. New sandboxes from that template then skip the installation. If you change the template's packages, the image is ignored until you rebuild it.
+
+## Linux and Raspberry Pi
+
+`sbx` supports Ubuntu 24.04 or later, on Intel, AMD and 64-bit Arm. On a Raspberry Pi, use 64-bit Ubuntu and `sandbox-studio-linux-arm64`. This has not been tried on a real Pi yet.
+
+```console
+curl -fsSL https://get.docker.com | sudo REPO_ONLY=1 sh
+sudo apt install docker-sbx gh
+install -Dm755 sandbox-studio-linux-arm64 ~/.local/bin/sandbox-studio
+```
+
+To keep it running, save this as `~/.config/systemd/user/sandbox-studio.service`:
+
+```ini
+[Unit]
+Description=Sandbox Studio
+
+[Service]
+ExecStart=%h/.local/bin/sandbox-studio --no-browser
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```console
+systemctl --user enable --now sandbox-studio
+loginctl enable-linger
+journalctl --user -u sandbox-studio     # shows the link to open
+```
+
+The app only accepts connections from the computer it runs on, because whoever can open it can use your logins. To reach it from another computer, use an SSH tunnel and open the same link there:
+
+```console
+ssh -L 7391:127.0.0.1:7391 you@raspberrypi
+```
+
+Log in with the commands in the table above, over SSH. A login page that wants to return to a local address needs a browser on the Pi or a tunnel for that port too.
+
+## Files
+
+Settings, templates (one YAML file each) and the signing key are in `%AppData%\sandbox-studio` on Windows and `~/.config/sandbox-studio` on Linux. Use `--data` for another folder and `--port` for another port. Environment variables in a template are stored as plain text.
+
+## Development
+
+Go with a Svelte page that is built into the program. You need Go 1.26 and Node.js 24.
+
+```console
+./check.sh                  # every check; there is no hosted CI
+./check.sh --build          # also writes programs to dist/
+web/e2e/start.sh 7391       # try it with a simulated account: http://127.0.0.1:7391/?token=demo
+cd web && npm run dev       # page with live reload, uses the app on port 7391
+```
+
+The browser tests need Chromium once: `cd web && npx playwright install --with-deps chromium-headless-shell`.
+
+Packages are described in `internal/catalog/catalog.yaml`. `internal/script` holds everything that runs inside a sandbox, and `internal/launch` the steps of a launch.

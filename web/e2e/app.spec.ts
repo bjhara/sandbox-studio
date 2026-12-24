@@ -40,6 +40,11 @@ test('launch from a template with an existing repository', async ({ page }) => {
   await page.keyboard.type('hello')
   await page.keyboard.press('Enter')
   await expect(page.locator('.xterm-rows').first()).toContainText('you said: hello')
+  const clipped = await page.evaluate(() => {
+    const bottom = (q: string) => document.querySelector(q)!.getBoundingClientRect().bottom
+    return bottom('.xterm-screen') - bottom('.frame')
+  })
+  expect(clipped, 'the last terminal row is visible').toBeLessThanOrEqual(0)
   await page.getByRole('button', { name: 'Open a shell' }).click()
   await expect(page.getByRole('tab', { name: 'Shell 1' })).toHaveAttribute('aria-selected', 'true')
   await page.getByLabel('Port', { exact: true }).fill('3000')
