@@ -1,5 +1,6 @@
 /dist/
 /sandbox-studio
+/sandbox-studio-*
 *.exe
 web/node_modules/
 web/dist/*
