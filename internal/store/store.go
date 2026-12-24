@@ -55,6 +55,11 @@ type Memory struct {
 	Template   string `json:"template" yaml:"template,omitempty"`
 	// OnTimeout is "stop" or "delete", so the page can warn in time.
 	OnTimeout string `json:"onTimeout" yaml:"onTimeout,omitempty"`
+	// IdleStop is empty for sandboxes made before it existed. They are never
+	// stopped.
+	IdleStop string `json:"idleStop" yaml:"idleStop,omitempty"`
+	// Size tells the free sandbox of a plan from one that costs money.
+	Size string `json:"size" yaml:"size,omitempty"`
 }
 
 // Store reads and writes the data folder.

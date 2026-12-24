@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogEntry } from './api'
-import { changing, duration, freeName, keyLabel, losses, required, toName } from './format'
+import { changing, dollars, duration, freeName, keyLabel, losses, required, sizeLabel, toName } from './format'
 
 const entry = (id: string, needs: string[] = []): CatalogEntry => ({
   id, name: id, group: '', description: '', versions: null, labels: null, default: '', needs,
@@ -12,6 +12,11 @@ describe('format', () => {
     expect(duration(192 * 60_000)).toBe('3 h 12 min')
     expect(duration(120 * 60_000)).toBe('2 h')
     expect(duration(72 * 3600_000)).toBe('3 days')
+  })
+  it('writes prices', () => {
+    expect(dollars(0.07 * 2 * 4)).toBe('$0.56')
+    expect(sizeLabel({ id: 'small', cpus: 2, memoryGb: 4, note: '' }, 0.07)).toBe('small · 2 CPU, 4 GB · $0.14 per hour')
+    expect(sizeLabel({ id: 'included', cpus: 0, memoryGb: 0, note: '' }, 0.07)).toBe('included')
   })
   it('writes keys', () => {
     expect(keyLabel('ctrl-x,ctrl-d')).toBe('Ctrl+X, Ctrl+D')

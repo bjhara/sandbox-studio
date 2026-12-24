@@ -1,6 +1,6 @@
 <script lang="ts">
   import { get, message, type Meta, type Repo, type Spec } from './api'
-  import { ago, required, sizeLabel } from './format'
+  import { ago, dollars, required, sizeLabel } from './format'
 
   let {
     spec = $bindable(),
@@ -13,6 +13,7 @@
   const lifetimes: [string, string][] = [
     ['1h', '1 hour'], ['2h', '2 hours'], ['4h', '4 hours'], ['8h', '8 hours'], ['12h', '12 hours'], ['24h', '24 hours'], ['none', 'No deadline'],
   ]
+  const idleTimes: [string, string][] = [['30m', 'After 30 minutes'], ['1h', 'After 1 hour'], ['2h', 'After 2 hours'], ['4h', 'After 4 hours'], ['never', 'Never']]
   const detachChoices: [string, string][] = [
     ['ctrl-x,ctrl-d', 'Ctrl+X, Ctrl+D'], ['ctrl-p,ctrl-q', 'Ctrl+P, Ctrl+Q'], ['ctrl-]', 'Ctrl+]'], ['ctrl-\\', 'Ctrl+\\ (sbx default)'],
   ]
@@ -23,6 +24,8 @@
     ['acceptEdits', 'Edit files freely, ask before commands'], ['plan', 'Plan first'], ['default', 'Ask before each action'],
   ]
 
+  const perHour = $derived((meta.sizes.find((s) => s.id === spec.size)?.cpus ?? 0) * meta.pricePerCpuHour)
+  const hours = $derived(/^\d+h$/.test(spec.ttl) ? parseInt(spec.ttl) : 0)
   const groups = $derived([...new Set(meta.packages.map((p) => p.group))])
   const extra = $derived(required(spec.packages, meta.packages))
   const chosen = $derived(new Map(spec.packages.map((p) => [p.id, p])))
@@ -120,7 +123,7 @@
     <label class="field">
       <span>Size</span>
       <select bind:value={spec.size}>
-        {#each meta.sizes as s (s.id)}<option value={s.id}>{sizeLabel(s)}</option>{/each}
+        {#each meta.sizes as s (s.id)}<option value={s.id}>{sizeLabel(s, meta.pricePerCpuHour)}</option>{/each}
       </select>
       <span class="hint">{meta.sizes.find((s) => s.id === spec.size)?.note}</span>
       {@render err('size')}
@@ -131,7 +134,7 @@
         {#each lifetimes as [v, l] (v)}<option value={v}>{l}</option>{/each}
         {#if !lifetimes.some(([v]) => v === spec.ttl)}<option>{spec.ttl}</option>{/if}
       </select>
-      <span class="hint">{spec.ttl === 'none' ? 'Costs money until you stop it, even when idle' : 'You can add time later'}</span>
+      <span class="hint">{spec.ttl === 'none' ? (spec.idleStop === 'never' ? 'Costs money until you stop it, even when idle' : 'Costs money until it is stopped') : (perHour && hours ? `Costs at most ${dollars(perHour * hours)}. ` : '') + 'You can add time later'}</span>
       {@render err('ttl')}
     </label>
     <label class="field">
@@ -142,6 +145,15 @@
       </select>
       {#if spec.onTimeout === 'delete'}<span class="hint">Work that is not pushed will be lost</span>{/if}
       {@render err('onTimeout')}
+    </label>
+    <label class="field">
+      <span>Stop when idle</span>
+      <select bind:value={spec.idleStop}>
+        {#each idleTimes as [v, l] (v)}<option value={v}>{l}</option>{/each}
+        {#if !idleTimes.some(([v]) => v === spec.idleStop)}<option>{spec.idleStop}</option>{/if}
+      </select>
+      <span class="hint">Idle means Claude is not working and nobody is typing. Files are kept. Only while Sandbox Studio is running</span>
+      {@render err('idleStop')}
     </label>
     <label class="field">
       <span>Detach keys</span>

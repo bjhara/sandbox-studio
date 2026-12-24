@@ -21,8 +21,13 @@ export function seconds(from: string, to: string | number): string {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
 }
 
-export function sizeLabel(s: Size): string {
-  return s.cpus ? `${s.id} · ${s.cpus} CPU, ${s.memoryGb} GB` : s.id
+export function sizeLabel(s: Size, pricePerCpuHour: number): string {
+  return s.cpus ? `${s.id} · ${s.cpus} CPU, ${s.memoryGb} GB · ${dollars(s.cpus * pricePerCpuHour)} per hour` : s.id
+}
+
+/** An amount such as "$0.14". */
+export function dollars(amount: number): string {
+  return `$${amount.toFixed(2)}`
 }
 
 /** "ctrl-x,ctrl-d" becomes "Ctrl+X, Ctrl+D". */

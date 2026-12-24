@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { api, ApiError, get, message, post, type Meta, type Sandbox, type Spec, type Template } from '../lib/api'
   import Dialog from '../lib/Dialog.svelte'
-  import { freeName, keyLabel, packageNames, toName } from '../lib/format'
+  import { dollars, freeName, keyLabel, packageNames, toName } from '../lib/format'
   import Logins from '../lib/Logins.svelte'
   import SpecForm from '../lib/SpecForm.svelte'
   import { app, go } from '../lib/state.svelte'
@@ -89,6 +89,7 @@
     }
   }
 
+  const perHour = $derived((meta.sizes.find((s) => s.id === spec?.size)?.cpus ?? 0) * meta.pricePerCpuHour)
   const blocked = $derived(mode === 'sandbox' ? app.checks.filter((c) => c.state === 'missing' && (c.id === 'docker' || c.id === 'claude' || (spec?.repo.mode !== 'none' && (c.id === 'github' || c.id === 'github-access')))) : [])
 </script>
 
@@ -127,8 +128,9 @@
       <dl>
         {#if mode === 'sandbox'}<dt>Name</dt><dd>{spec.name || '–'}</dd>{/if}
         <dt>Repository</dt><dd>{spec.repo.mode === 'none' ? 'None' : spec.repo.mode === 'new' ? `New: ${spec.repo.fullName || '…'}` : spec.repo.fullName || 'Not chosen'}</dd>
-        <dt>Size</dt><dd>{spec.size}</dd>
+        <dt>Size</dt><dd>{spec.size}{#if perHour}, {dollars(perHour)} per hour{/if}</dd>
         <dt>Runs for</dt><dd>{spec.ttl === 'none' ? 'No deadline' : `${spec.ttl.replace('h', ' h')}, then ${spec.onTimeout === 'stop' ? 'stops' : 'is deleted'}`}</dd>
+        <dt>Stops when idle</dt><dd>{spec.idleStop === 'never' ? 'Never' : `After ${spec.idleStop.replace('m', ' min').replace('h', ' h')}`}</dd>
         <dt>Packages</dt><dd>{packageNames(spec.packages, meta.packages).join(', ') || 'None'}</dd>
         <dt>Attribution</dt><dd>{spec.claude.attribution ? 'On' : 'Off'}</dd>
         <dt>Detach</dt><dd>{keyLabel(spec.detachKeys)}</dd>

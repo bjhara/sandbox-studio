@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { get, type Launch, type Template } from '../lib/api'
-  import { claudeLabel, needsYou } from '../lib/activity'
+  import { claudeLabel, hourly, idleMinutes, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
-  import { cloud, loadBoxes, notices, setNotices } from '../lib/cloud.svelte'
-  import { ago, duration, packageNames } from '../lib/format'
+  import { cloud, keep, loadBoxes, notices, setNotices } from '../lib/cloud.svelte'
+  import { ago, dollars, duration, packageNames } from '../lib/format'
   import Logins from '../lib/Logins.svelte'
   import { app, poll } from '../lib/state.svelte'
 
@@ -19,6 +19,8 @@
     return poll(async () => (launches = await get<Launch[]>('/launches')), 4000)
   })
 
+  const rate = $derived(app.meta?.pricePerCpuHour ?? 0)
+  const total = $derived((boxes ?? []).reduce((sum, b) => sum + hourly(b, rate), 0))
   const important = $derived(app.checks.filter((c) => c.state === 'missing'))
   const active = $derived(launches.filter((l) => l.status === 'running' || (l.status === 'failed' && now - Date.parse(l.startedAt) < 3600_000)))
   const dot = (s: string) => (s === 'running' ? 'running' : s === 'stopped' ? '' : s === 'error' || s === 'failed' ? 'error' : 'busy')
@@ -60,7 +62,10 @@
 
 <section class="stack">
   <div class="row between">
-    <h2>Your sandboxes</h2>
+    <div class="row">
+      <h2>Your sandboxes</h2>
+      {#if total}<span class="muted" title="Docker's price for the CPUs of running sandboxes. A stopped sandbox costs nothing to run">{dollars(total)} per hour right now</span>{/if}
+    </div>
     {#if notices.blocked}
       <span class="hint">Your browser blocks notifications for this page</span>
     {:else if notices.supported}
@@ -76,17 +81,19 @@
         <thead><tr><th>Name</th><th>Status</th><th>Repository</th><th>Size</th><th>Time left</th><th><span class="hidden">Actions</span></th></tr></thead>
         <tbody>
           {#each boxes as b (b.id)}
+            {const idle = $derived(idleMinutes(b, now))}
             {const left = $derived(b.expires ? Date.parse(b.expires) - now : null)}
             <tr>
               <td><a href="/sandboxes/{b.id}"><strong>{b.name}</strong></a><div class="hint">Created {ago(b.created_at, now)}</div></td>
               <td><span class="status"><span class="dot {dot(b.status)}" aria-hidden="true"></span>{b.status}</span>
                 {#if claudeLabel(b)}<div class={['hint', { soon: needsYou(b) }]}>{claudeLabel(b)}{#if b.activity.claude !== 'ready'}, {ago(b.activity.claudeSince, now)}{/if}</div>{/if}</td>
               <td>{#if b.repo}<a href="https://github.com/{b.repo}" target="_blank" rel="noreferrer">{b.repo}</a>{:else}<span class="muted">–</span>{/if}</td>
-              <td>{b.cpus} CPU, {Math.round(b.memory_mib / 1024)} GB</td>
+              <td class="size">{b.cpus} CPU, {Math.round(b.memory_mib / 1024)} GB{#if hourly(b, rate)}<div class="hint">{dollars(hourly(b, rate))} per hour</div>{/if}</td>
               <td class={{ soon: left !== null && left < 20 * 60000 }}>
-                {#if b.status === 'stopped'}<span class="muted">Paused</span>
+                {#if b.status === 'stopped'}<span class="muted">Paused</span>{#if b.activity.wasIdle}<div class="hint">Stopped because it was idle</div>{/if}
                 {:else if left === null}No deadline
                 {:else}{duration(left)}{#if b.onTimeout === 'delete'}<div class="hint">then deleted</div>{/if}{/if}
+                {#if idle !== null}<div class="idle">Idle, stops in {idle} min <button class="plain small" onclick={() => keep(b.id)}>Keep running</button></div>{/if}
               </td>
               <td><Actions box={b} onchange={loadBoxes} compact /></td>
             </tr>
@@ -115,6 +122,8 @@
   tbody tr { border-top: 1px solid var(--line); }
   .status { display: inline-flex; align-items: center; gap: 0.5rem; }
   .notify { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 400; color: var(--muted); }
+  .size { white-space: nowrap; }
+  .idle { font-size: 0.9rem; font-weight: 400; color: var(--sand); }
   .soon { color: var(--sand); font-weight: 600; }
   .hidden { position: absolute; clip-path: inset(50%); }
 </style>

@@ -5,6 +5,7 @@ export type Spec = {
   size: string
   ttl: string
   onTimeout: string
+  idleStop: string
   detachKeys: string
   packages: Package[]
   repo: { mode: string; fullName: string; branch: string; description: string; public: boolean; agentsMd: string }
@@ -39,6 +40,7 @@ export type Meta = {
   defaults: Spec
   folder: string
   workspace: string
+  pricePerCpuHour: number
 }
 export type Template = {
   id: string
@@ -81,9 +83,11 @@ export type Sandbox = {
   repo: string
   template: string
   onTimeout: string
+  idleStop: string
+  size: string
   attach: string
   ssh: string
-  activity: { claude: '' | 'ready' | 'working' | 'waiting' | 'done' | 'failed' | 'ended'; claudeSince: string }
+  activity: { claude: '' | 'ready' | 'working' | 'waiting' | 'done' | 'failed' | 'ended'; claudeSince: string; stopsAt: string | null; wasIdle: boolean }
 }
 export type Repo = { full_name: string; description: string | null; private: boolean; default_branch: string; pushed_at: string }
 export type Port = { sandbox_port: number; url: string }

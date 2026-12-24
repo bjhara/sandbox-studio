@@ -16,6 +16,18 @@ export function claudeLabel(b: Sandbox): string {
   return b.activity.claude && labels[b.activity.claude]
 }
 
+/** Minutes until a sandbox that nobody uses is stopped, once it is worth a warning. */
+export function idleMinutes(b: Sandbox, now: number): number | null {
+  if (b.status !== 'running' || !b.activity.stopsAt) return null
+  const minutes = Math.max(0, Math.ceil((Date.parse(b.activity.stopsAt) - now) / 60000))
+  return minutes <= 20 ? minutes : null
+}
+
+/** What a sandbox costs per hour right now, in dollars. */
+export function hourly(b: Sandbox, pricePerCpuHour: number): number {
+  return b.status === 'running' && b.size !== 'included' ? b.cpus * pricePerCpuHour : 0
+}
+
 /** Claude cannot continue on its own. */
 export function needsYou(b: Sandbox): boolean {
   return b.activity.claude === 'waiting' || b.activity.claude === 'failed'
