@@ -87,12 +87,15 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	session, err := term.Start(size("cols", 100), size("rows", 30), name, args...)
+	kind := q.Get("kind")
 	if err != nil {
+		s.Log.Error("terminal did not start", "kind", kind, "error", err)
 		_ = conn.Write(ctx, websocket.MessageBinary, []byte(err.Error()+"\r\n"))
 		_ = sendExit(ctx, conn, 127)
 		_ = conn.Close(websocket.StatusNormalClosure, "")
 		return
 	}
+	s.Log.Info("terminal opened", "kind", kind, "sandbox", q.Get("id"))
 	defer func() { session.Close(keys) }()
 
 	go func() {
@@ -148,6 +151,7 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				keys = nil
+				s.Log.Info("terminal ended", "kind", kind, "exit", session.Code())
 				_ = sendExit(ctx, conn, session.Code())
 				_ = conn.Close(websocket.StatusNormalClosure, "")
 				return

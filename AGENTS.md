@@ -15,6 +15,8 @@ web/e2e/start.sh 7391                            # try the app with a simulated 
 
 The browser tests share one simulated account and run in order, so a test further down may need those above it. `SHOTS=<folder>` makes them save screenshots. Look at those after changing the page.
 
+`check.sh` also looks up known vulnerabilities, so it needs the internet and can start failing without a change here. Update the library then.
+
 There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHub Actions.
 
 ## Where things are
@@ -25,6 +27,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - `internal/launch`: the steps of a launch or prebuild
 - `internal/server`: HTTP API, access guard, browser terminals
 - `internal/sbx`, `internal/gh`: wrappers for the two programs. Read `docs/sbx.md` before changing how `sbx` is called
+- `internal/logs`: the log file
 - `internal/fake`: imitates `sbx` and `gh` for tests and the demo
 - `web/src`: the page. `lib/api.ts` has the types, `pages/` one file per page
 
@@ -45,7 +48,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - Real `sbx --cloud` commands cost the user money and act on their account. Use the fake. Ask before creating real sandboxes, name them `sbxstudio-test-*`, give them a time limit, and delete only those.
 - Never run `sbx --cloud secret set`: it replaces the user's stored logins.
 - The server listens on 127.0.0.1 only and every request passes `server.Guard`. Whoever gets past it can use the user's logins, so keep both.
-- Never log or print tokens, the signing key or the values of environment variables.
+- Never log or print tokens, the signing key, tasks, the values of environment variables, or output from inside a sandbox.
 
 ## Git
 

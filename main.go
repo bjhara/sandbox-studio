@@ -7,16 +7,19 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/bjhara/sandbox-studio/internal/gh"
 	"github.com/bjhara/sandbox-studio/internal/launch"
+	"github.com/bjhara/sandbox-studio/internal/logs"
 	"github.com/bjhara/sandbox-studio/internal/run"
 	"github.com/bjhara/sandbox-studio/internal/sbx"
 	"github.com/bjhara/sandbox-studio/internal/script"
@@ -76,9 +79,19 @@ func serve(port int, dir string, open bool) error {
 		return fmt.Errorf("port %d is taken by another program; choose one with --port: %w", port, err)
 	}
 
-	cloud := &sbx.Client{Run: run.OS{}}
-	github := &gh.Client{Run: run.OS{}}
-	engine := &launch.Engine{Sbx: cloud, GH: github, Store: data, Run: run.OS{}}
+	log, logFile, err := logs.Open(dir)
+	if err != nil {
+		return fmt.Errorf("could not open the log file: %w", err)
+	}
+	defer func() { _ = logFile.Close() }()
+	log.Info("started", "version", version, "system", runtime.GOOS+"/"+runtime.GOARCH, "port", port)
+	defer log.Info("stopped")
+	programs := logs.Runner{Next: run.OS{}, Log: log}
+	go logVersions(programs, log)
+
+	cloud := &sbx.Client{Run: programs}
+	github := &gh.Client{Run: programs}
+	engine := &launch.Engine{Sbx: cloud, GH: github, Store: data, Run: programs, Log: log}
 	engine.Prompt = func(ctx context.Context, id, detachKeys, prompt string) error {
 		name, args := cloud.Command("run", "--detach-keys", detachKeys, id, "--", prompt)
 		started := func(ctx context.Context) bool {
@@ -87,9 +100,10 @@ func serve(port int, dir string, open bool) error {
 		}
 		return term.Until(ctx, started, spec.DetachBytes(detachKeys), name, args...)
 	}
-	app := &server.Server{Sbx: cloud, GH: github, Store: data, Engine: engine, Files: web.Files(), Version: version}
+	app := &server.Server{Sbx: cloud, GH: github, Store: data, Engine: engine, Files: web.Files(), Version: version, Log: log}
 
-	srv := &http.Server{Handler: server.Guard(token, app.Handler()), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: server.Guard(token, app.Handler()), ReadHeaderTimeout: 10 * time.Second,
+		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelError)}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	go func() {
@@ -108,6 +122,22 @@ func serve(port int, dir string, open bool) error {
 		return err
 	}
 	return nil
+}
+
+// logVersions notes which programs the app found on this computer.
+func logVersions(r run.Runner, log *slog.Logger) {
+	for name, arg := range map[string]string{"sbx": "version", "gh": "--version", "git": "--version"} {
+		path, err := exec.LookPath(name)
+		if err != nil {
+			log.Warn("program not found", "program", name)
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		res, _ := r.Run(ctx, run.Cmd{Name: name, Args: []string{arg}})
+		cancel()
+		first, _, _ := strings.Cut(strings.TrimSpace(res.Stdout), "\n")
+		log.Info("program found", "program", name, "path", path, "version", first)
+	}
 }
 
 // alreadyRunning reports whether the program on the port is this app with the

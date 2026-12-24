@@ -59,6 +59,7 @@
     <Copy text={data.publicKey} />
   </section>
   <p class="hint">Templates and settings are in <code>{data.folder}</code>. Version {app.meta?.version}.</p>
+  <p class="hint">If something goes wrong, <a href="/api/log" target="_blank">the log</a> shows what the app did. It holds no tokens or variable values, but it does name your sandboxes and repositories.</p>
 {:else if error}
   <div class="notice bad" role="alert">{error}</div>
 {/if}

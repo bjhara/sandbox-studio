@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -70,6 +71,7 @@ type Engine struct {
 	GH    *gh.Client
 	Store *store.Store
 	Run   run.Runner
+	Log   *slog.Logger // may be nil
 	// Prompt opens a Claude session with a first message and leaves it running.
 	Prompt func(ctx context.Context, sandboxID, detachKeys, prompt string) error
 
@@ -431,6 +433,7 @@ func (e *Engine) start(l *Launch, from int) {
 					err = errors.New("cancelled")
 				}
 			}
+			e.logStep(l, s, status, err)
 			l.set(func() {
 				s.Status, s.EndedAt = status, time.Now()
 				if err != nil {
@@ -444,6 +447,22 @@ func (e *Engine) start(l *Launch, from int) {
 		}
 		l.set(func() { l.Status = result })
 	}()
+}
+
+func (e *Engine) logStep(l *Launch, s *Step, status string, err error) {
+	if e.Log == nil {
+		return
+	}
+	attrs := []any{"launch", l.ID, "name", l.Name, "step", s.ID, "status", status}
+	switch {
+	case err == nil:
+		e.Log.Info("step", attrs...)
+	case s.ID == "setup":
+		// The user's own commands may print secrets.
+		e.Log.Warn("step", attrs...)
+	default:
+		e.Log.Warn("step", append(attrs, "error", err)...)
+	}
 }
 
 // Get returns a snapshot of one launch.
