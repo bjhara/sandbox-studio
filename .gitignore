@@ -1,0 +1,9 @@
+/dist/
+/sandbox-studio
+*.exe
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/test-results/
+web/test-results/
+web/playwright-report/
