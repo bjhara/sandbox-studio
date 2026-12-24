@@ -29,6 +29,8 @@ type Box struct {
 	CreatedAt time.Time  `json:"created_at"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	Ports     []int      `json:"ports,omitempty"`
+	// StoppedAt is when a sandbox that is stopping gets there.
+	StoppedAt time.Time `json:"stoppedAt"`
 }
 
 // State is the pretend cloud account.
@@ -168,6 +170,11 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 	}
 	printJSON := func(v any) int { return emit(out, v) }
 	last := args[len(args)-1]
+	for _, b := range w.Boxes {
+		if b.Status == "stopping" && !time.Now().Before(b.StoppedAt) {
+			b.Status = "stopped"
+		}
+	}
 
 	switch strings.Join(args[:min(2, len(args))], " ") {
 	case "ls --format":
@@ -268,6 +275,9 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			fail("sandbox '%s' not found", args[i])
 			return 125
 		}
+		if b.Status == "stopping" {
+			return fail("sandbox '%s' is stopping; retry once it stops", b.ID)
+		}
 		b.Status = "running"
 		w.Scripts = append(w.Scripts, stdin)
 		return w.script(stdin, out)
@@ -276,9 +286,15 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 		if b == nil {
 			return fail("sandbox '%s' not found", last)
 		}
+		if b.Status == "stopping" {
+			return fail("sandbox '%s' is stopping; retry once it stops", b.ID)
+		}
 		switch args[0] {
 		case "stop":
-			b.Status = "stopped"
+			b.Status, b.StoppedAt = "stopping", time.Now().Add(15*w.Delay)
+			if w.Delay == 0 {
+				b.Status = "stopped"
+			}
 		case "rm":
 			w.Boxes = slices.DeleteFunc(w.Boxes, func(x *Box) bool { return x == b })
 		case "ttl":

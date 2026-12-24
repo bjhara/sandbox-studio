@@ -4,7 +4,7 @@
   import { api, get, message, type Port, type Sandbox } from '../lib/api'
   import Copy from '../lib/Copy.svelte'
   import Dialog from '../lib/Dialog.svelte'
-  import { duration, keyLabel } from '../lib/format'
+  import { changing, duration, keyLabel } from '../lib/format'
   import { app, go, poll } from '../lib/state.svelte'
   import Terminal from '../lib/Terminal.svelte'
 
@@ -32,7 +32,7 @@
       error = message(e)
     }
   }
-  onMount(() => poll(load, 10000))
+  onMount(() => poll(load, () => (box && changing(box.status) ? 3000 : 10000)))
 
   const running = $derived(box?.status === 'running')
   $effect(() => {

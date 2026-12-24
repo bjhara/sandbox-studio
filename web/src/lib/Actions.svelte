@@ -1,7 +1,7 @@
 <script lang="ts">
   import { api, get, message, post, type Sandbox, type Work } from './api'
   import Dialog from './Dialog.svelte'
-  import { losses } from './format'
+  import { changing, losses } from './format'
 
   let { box, onchange, compact = false, ondeleted }: { box: Sandbox; onchange: () => Promise<unknown> | void; compact?: boolean; ondeleted?: () => void } = $props()
 
@@ -9,6 +9,7 @@
   let error = $state('')
   let ask = $state<'' | 'stop' | 'delete'>('')
   let checking = $state(false)
+  const wait = $derived(changing(box.status))
   let work = $state<string[] | null>(null)
   let checkError = $state('')
 
@@ -68,7 +69,7 @@
     {:else if box.status === 'stopped'}
       <button class="small" onclick={() => act('Starting…', () => post(`/sandboxes/${box.id}/start`))}>Start</button>
     {/if}
-    <button class="small danger" onclick={() => open('delete')}>Delete</button>
+    <button class="small danger" disabled={wait} title={wait ? `You can delete it when it is no longer ${box.status}` : undefined} onclick={() => open('delete')}>Delete</button>
   {/if}
 </div>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -94,8 +95,8 @@
       </div>
     {/if}
     <div class="row">
-      <button class={ask === 'delete' ? 'danger' : 'primary'} disabled={checking} onclick={confirm}>
-        {ask === 'stop' ? 'Stop sandbox' : work?.length ? 'Delete anyway' : 'Delete sandbox'}
+      <button class={ask === 'delete' ? 'danger' : 'primary'} disabled={checking || wait} onclick={confirm}>
+        {wait ? `Wait, it is ${box.status}…` : ask === 'stop' ? 'Stop sandbox' : work?.length ? 'Delete anyway' : 'Delete sandbox'}
       </button>
       <button onclick={() => (ask = '')}>Cancel</button>
     </div>
