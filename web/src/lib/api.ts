@@ -50,7 +50,7 @@ export type Template = {
   prebuilt: { snapshot: string; builtAt: string } | null
   prebuiltState: '' | 'ready' | 'outdated'
 }
-export type Check = { id: string; title: string; state: 'ok' | 'missing' | 'unknown'; detail: string; fix: string }
+export type Check = { id: string; title: string; state: 'ok' | 'missing' | 'unknown'; detail: string; fix: string; limited: boolean }
 export type Step = {
   id: string
   title: string

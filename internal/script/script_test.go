@@ -50,7 +50,7 @@ func TestScriptsAreValidBash(t *testing.T) {
 		"claude": Claude(s, everything(t)), "git": Git(id), "packages": Packages(everything(t)),
 		"packages+start": Packages(everything(t)) + StartServices, "none": Packages(nil),
 		"clone": Clone("o/r", "feature/x"), "init": InitRepo("o/r", hostile, hostile, everything(t)),
-		"setup": Setup(hostile), "check": Check(s, true), "work": WorkState, "probe": Probe,
+		"setup": Setup(hostile), "check": Check(s, hostile, true), "work": WorkState, "probe": Probe,
 	} {
 		if out, err := bash(t, t.TempDir(), body, "-n"); err != nil {
 			t.Errorf("%s: %v\n%s", name, err, out)
@@ -125,7 +125,7 @@ func TestAttributionIsOffUnlessAsked(t *testing.T) {
 	if off == Claude(s, nil) {
 		t.Error("the setting has no effect")
 	}
-	if !strings.Contains(Check(spec.Default(), false), "attribution") {
+	if !strings.Contains(Check(spec.Default(), "", false), "attribution") {
 		t.Error("the final check must cover attribution")
 	}
 }

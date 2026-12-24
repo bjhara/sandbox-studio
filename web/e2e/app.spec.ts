@@ -201,6 +201,30 @@ test('settings', async ({ page }) => {
   await shot(page, '08-settings')
 })
 
+test('limit sandboxes to chosen repositories', async ({ page }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  const row = page.getByRole('listitem').filter({ hasText: 'GitHub in sandboxes' })
+  await expect(row).toContainText('everything your GitHub login can')
+  await row.getByRole('button', { name: 'Change' }).click()
+  await expect(page.getByRole('link', { name: 'Make a token on GitHub' })).toHaveAttribute('href', /contents=write&pull_requests=write/)
+  await shot(page, '09-access')
+  await page.getByLabel('Paste the token here').fill('gho_nope')
+  await page.getByRole('button', { name: 'Use this token' }).click()
+  await expect(page.getByRole('alert')).toContainText('not a fine-grained token')
+  await page.getByLabel('Paste the token here').fill('github_pat_11ABC')
+  await page.getByRole('button', { name: 'Use this token' }).click()
+  await expect(row).toContainText('only reach the repositories you chose')
+
+  await page.getByRole('link', { name: 'New sandbox' }).click()
+  await page.getByText('Create new', { exact: true }).click()
+  await expect(page.getByText('The launch will stop after creating it')).toBeVisible()
+
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await row.getByRole('button', { name: 'Change' }).click()
+  await page.getByRole('button', { name: 'Use my GitHub login' }).click()
+  await expect(row).toContainText('everything your GitHub login can')
+})
+
 test('fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   for (const path of ['/', '/new?template=web-app', '/templates', '/settings']) {

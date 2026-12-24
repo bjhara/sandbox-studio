@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -70,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	on("GET /api/meta", s.meta)
 	on("GET /api/checks", s.checks)
 	on("POST /api/fix/github-access", s.fixGitHubAccess)
+	on("POST /api/fix/github-token", s.fixGitHubToken)
 	on("POST /api/fix/signing-key", s.fixSigningKey)
 	on("GET /api/settings", s.getSettings)
 	on("PUT /api/settings", s.putSettings)
@@ -191,10 +193,12 @@ func (s *Server) meta(*http.Request) (any, error) {
 
 // Check is one line of the login overview.
 type Check struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	State  string `json:"state"` // ok, missing, optional or unknown
-	Detail string `json:"detail"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state"` // ok, missing, optional or unknown
+	// Limited is set when sandboxes only reach chosen repositories.
+	Limited bool   `json:"limited"`
+	Detail  string `json:"detail"`
 	// Fix names what the page can do about it: a terminal command or an action.
 	Fix string `json:"fix"`
 }
@@ -239,7 +243,7 @@ func (s *Server) checks(r *http.Request) (any, error) {
 					claude.Detail = "API key stored for all sandboxes"
 				}
 			case "github":
-				access.State, access.Detail, access.Fix = "ok", "Token stored for all sandboxes", ""
+				access = s.accessCheck()
 			}
 		}
 	case errors.As(secretsErr, &missing):
@@ -294,7 +298,61 @@ func (s *Server) fixGitHubAccess(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return nil, s.Sbx.SetSecret(r.Context(), "github", token)
+	if err := s.Sbx.SetSecret(r.Context(), "github", token); err != nil {
+		return nil, err
+	}
+	return nil, s.Store.SaveAccess(store.Access{})
+}
+
+var limitedToken = regexp.MustCompile(`^github_pat_[A-Za-z0-9_]+$`)
+
+// fixGitHubToken stores a token that only reaches the repositories the user
+// chose on GitHub. It goes to Docker's secret store and is not kept here.
+func (s *Server) fixGitHubToken(r *http.Request) (any, error) {
+	in, err := read[struct {
+		Token string `json:"token"`
+	}](r)
+	if err != nil {
+		return nil, err
+	}
+	token := strings.TrimSpace(in.Token)
+	if !limitedToken.MatchString(token) {
+		return nil, bad("That is not a fine-grained token. They start with github_pat_.")
+	}
+	_, expires, err := s.GH.Inspect(r.Context(), token)
+	if errors.Is(err, gh.ErrSignedOut) {
+		return nil, bad("GitHub does not accept this token. Check that you copied all of it.")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := s.Sbx.SetSecret(r.Context(), "github", token); err != nil {
+		return nil, err
+	}
+	return nil, s.Store.SaveAccess(store.Access{Limited: true, Expires: expires})
+}
+
+// accessCheck describes the GitHub token that sandboxes use.
+func (s *Server) accessCheck() Check {
+	c := Check{ID: "github-access", Title: "GitHub in sandboxes", State: "ok", Fix: "github-access",
+		Detail: "Sandboxes can reach everything your GitHub login can"}
+	a, err := s.Store.Access()
+	if err != nil {
+		c.State, c.Detail = "unknown", err.Error()
+		return c
+	}
+	if !a.Limited {
+		return c
+	}
+	c.Limited, c.Detail = true, "Sandboxes only reach the repositories you chose"
+	switch left := time.Until(a.Expires); {
+	case a.Expires.IsZero():
+	case left <= 0:
+		c.State, c.Detail = "missing", "The token has expired"
+	case left < 14*24*time.Hour:
+		c.Detail += fmt.Sprintf(". The token expires on %s", a.Expires.Format("January 2"))
+	}
+	return c
 }
 
 func (s *Server) fixSigningKey(r *http.Request) (any, error) {

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
@@ -345,7 +346,7 @@ func TestChecks(t *testing.T) {
 		t.Errorf("%v", s)
 	}
 	r.do("POST", "/api/fix/github-access", nil)
-	if s := state(); s["github-access"] != "ok/" {
+	if s := state(); s["github-access"] != "ok/github-access" {
 		t.Errorf("%v", s)
 	}
 	r.world.SignedOut, r.world.GitHubSignedOut = true, true
@@ -501,5 +502,82 @@ func TestTheListSaysWhatClaudeIsDoing(t *testing.T) {
 		if got := b["activity"].(map[string]any)["claude"]; got != want {
 			t.Errorf("%s: got %q, want %q", b["name"], got, want)
 		}
+	}
+}
+
+func TestSandboxesCanBeLimitedToChosenRepositories(t *testing.T) {
+	r := newRig(t)
+	access := func() map[string]any {
+		_, out := r.do("GET", "/api/checks", nil)
+		for _, c := range out["list"].([]any) {
+			if c := c.(map[string]any); c["id"] == "github-access" {
+				return c
+			}
+		}
+		return nil
+	}
+	set := func(token string) (int, map[string]any) {
+		return r.do("POST", "/api/fix/github-token", map[string]string{"token": token})
+	}
+	for _, wrong := range []string{"", "gho_full", "github_pat_x --help", "github_pat_wrong"} {
+		if code, out := set(wrong); code != 400 {
+			t.Errorf("%q was accepted: %d %v", wrong, code, out)
+		}
+	}
+	if access()["limited"] != false {
+		t.Error("nothing should have changed yet")
+	}
+
+	const token = "github_pat_11AAA_s3cret"
+	if code, out := set(" " + token + "\n"); code != 200 {
+		t.Fatal(code, out)
+	}
+	if c := access(); c["limited"] != true || c["state"] != "ok" || strings.Contains(c["detail"].(string), "expires") {
+		t.Errorf("got %v", c)
+	}
+	err := filepath.WalkDir(r.app.Store.Dir(), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if data, _ := os.ReadFile(p); bytes.Contains(data, []byte(token)) {
+			t.Errorf("the token was written to %s", p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Error(err)
+	}
+	if strings.Contains(r.log.String(), "s3cret") {
+		t.Error("the token was logged")
+	}
+
+	// A repository that is not in the token gives a hint that helps.
+	r.world.FailScript = "git clone"
+	s := request("limited")
+	s.Repo = spec.Repo{Mode: spec.RepoExisting, FullName: "octo/webshop"}
+	l := r.launch(s, "")
+	if e := step(l, "repo").Error; !strings.Contains(e, "may not include octo/webshop") {
+		t.Errorf("got %q", e)
+	}
+	r.world.FailScript = ""
+
+	r.world.TokenExpires = time.Now().Add(5 * 24 * time.Hour)
+	set(token)
+	if c := access(); !strings.Contains(c["detail"].(string), "expires on") {
+		t.Errorf("no warning before the token expires: %v", c)
+	}
+	r.world.TokenExpires = time.Now().Add(-time.Hour)
+	set(token)
+	if c := access(); c["state"] != "missing" {
+		t.Errorf("an expired token must be replaced: %v", c)
+	}
+	s.Name = "late"
+	if e := step(r.launch(s, ""), "logins").Error; !strings.Contains(e, "expired") {
+		t.Errorf("got %q", e)
+	}
+
+	r.do("POST", "/api/fix/github-access", nil)
+	if c := access(); c["limited"] != false || c["state"] != "ok" {
+		t.Errorf("full access must replace the token: %v", c)
 	}
 }

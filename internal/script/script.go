@@ -311,8 +311,10 @@ func Setup(commands string) string {
 }
 
 // Check proves that the promises made by the launch hold. Each line starts
-// with ✓ or ✗.
-func Check(s spec.Spec, github bool) string {
+// with ✓ or ✗. The repository may be empty. If sandboxes have limited access to
+// GitHub, not being able to push is a failure. Otherwise it is only noted, since
+// the repository may belong to someone else.
+func Check(s spec.Spec, repo string, limited bool) string {
 	var b strings.Builder
 	b.WriteString(prelude + "bad=0\nok() { echo \"✓ $1\"; }\nno() { echo \"✗ $1\"; bad=1; }\n")
 	b.WriteString(`auth=$(claude auth status 2>/dev/null) || true
@@ -327,9 +329,15 @@ grep -q '"loggedIn": true' <<<"$auth" && ok "Claude is logged in" || no "Claude 
 [ "$sig" = G ] && ok "Commits are signed" || no "Commit signing does not work"
 `)
 	}
-	if github {
+	if repo != "" {
 		b.WriteString(`gh api user --jq .login >/dev/null 2>&1 && ok "GitHub access works" || no "GitHub access does not work"
 `)
+		// Asks GitHub for permission to push, without sending anything.
+		denied := `echo "Note: you cannot push to $repo"`
+		if limited {
+			denied = `no "Cannot push to $repo. Add it to your GitHub token on https://github.com/settings/personal-access-tokens"`
+		}
+		b.WriteString("repo=" + quote(repo) + "\ngit -C " + Workspace + " push --dry-run --no-verify -q origin HEAD:refs/heads/sandbox-studio-check >/dev/null 2>&1 && ok \"Can push to $repo\" || " + denied + "\n")
 	}
 	b.WriteString("exit $bad\n")
 	return b.String()
