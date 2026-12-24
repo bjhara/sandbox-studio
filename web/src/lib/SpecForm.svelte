@@ -1,6 +1,7 @@
 <script lang="ts">
   import { get, message, type Meta, type Repo, type Spec } from './api'
   import { ago, dollars, required, sizeLabel } from './format'
+  import { app } from './state.svelte'
 
   let {
     spec = $bindable(),
@@ -24,6 +25,7 @@
     ['acceptEdits', 'Edit files freely, ask before commands'], ['plan', 'Plan first'], ['default', 'Ask before each action'],
   ]
 
+  const limited = $derived(app.checks.some((c) => c.id === 'github-access' && c.limited))
   const perHour = $derived((meta.sizes.find((s) => s.id === spec.size)?.cpus ?? 0) * meta.pricePerCpuHour)
   const hours = $derived(/^\d+h$/.test(spec.ttl) ? parseInt(spec.ttl) : 0)
   const groups = $derived([...new Set(meta.packages.map((p) => p.group))])
@@ -97,8 +99,10 @@
         {@render err('branch')}
       </label>
     </div>
+    {#if limited}<p class="hint">Sandboxes only reach the repositories you chose for your <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">GitHub token</a>.</p>{/if}
   {:else if spec.repo.mode === 'new'}
     {#if mode === 'sandbox'}
+      {#if limited}<p class="notice">Your GitHub token for sandboxes only reaches chosen repositories, and a new one is not among them. The launch will stop after creating it. Add it to <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">the token</a>, then try again from there.</p>{/if}
       <div class="grid">
         <label class="field">
           <span>Repository name</span>

@@ -13,6 +13,8 @@ What we learned by running `sbx` 0.57.0 against real cloud sandboxes, where it i
 
 The app runs `exec` in running sandboxes all the time to see what Claude is doing. It lists the sandboxes right before, since `exec` would start a stopped one and that costs money.
 
+Docker's proxy replaces the GitHub token in requests from a sandbox. When you develop this app inside one, even a made-up `GH_TOKEN` answers as you, so checking a pasted token can only be tried on a normal computer.
+
 Inside a sandbox:
 
 - There is no git identity, no Node.js and no C compiler. `python3`, `git`, `gh`, `docker`, `curl` and `make` are there.

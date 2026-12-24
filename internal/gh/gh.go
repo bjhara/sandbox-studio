@@ -57,8 +57,8 @@ func (c *Client) program() string {
 	return "gh"
 }
 
-func (c *Client) call(ctx context.Context, stdin string, args ...string) (string, error) {
-	res, err := c.Run.Run(ctx, run.Cmd{Name: c.program(), Args: args, Stdin: stdin})
+func (c *Client) call(ctx context.Context, env []string, args ...string) (string, error) {
+	res, err := c.Run.Run(ctx, run.Cmd{Name: c.program(), Args: args, Env: env})
 	if err != nil {
 		return "", err
 	}
@@ -76,7 +76,7 @@ func (c *Client) call(ctx context.Context, stdin string, args ...string) (string
 }
 
 func (c *Client) api(ctx context.Context, into any, args ...string) error {
-	out, err := c.call(ctx, "", append([]string{"api"}, args...)...)
+	out, err := c.call(ctx, nil, append([]string{"api"}, args...)...)
 	if err != nil {
 		return err
 	}
@@ -91,8 +91,32 @@ func (c *Client) Me(ctx context.Context) (User, error) {
 
 // Token returns the session token, to be stored in Docker's secret store.
 func (c *Client) Token(ctx context.Context) (string, error) {
-	out, err := c.call(ctx, "", "auth", "token")
+	out, err := c.call(ctx, nil, "auth", "token")
 	return strings.TrimSpace(out), err
+}
+
+// Inspect asks GitHub whom a token belongs to and when it expires. The time is
+// zero if it never does.
+func (c *Client) Inspect(ctx context.Context, token string) (User, time.Time, error) {
+	var u User
+	var expires time.Time
+	out, err := c.call(ctx, []string{"GH_TOKEN=" + token}, "api", "-i", "user")
+	if err != nil {
+		return u, expires, err
+	}
+	head, body, _ := strings.Cut(strings.ReplaceAll(out, "\r\n", "\n"), "\n\n")
+	for line := range strings.Lines(head) {
+		name, value, _ := strings.Cut(line, ":")
+		if !strings.EqualFold(name, "github-authentication-token-expiration") {
+			continue
+		}
+		for _, layout := range []string{"2006-01-02 15:04:05 MST", "2006-01-02 15:04:05 -0700"} {
+			if t, err := time.Parse(layout, strings.TrimSpace(value)); err == nil {
+				expires = t.UTC()
+			}
+		}
+	}
+	return u, expires, json.Unmarshal([]byte(body), &u)
 }
 
 // Repos returns the most recently pushed repositories, newest first.

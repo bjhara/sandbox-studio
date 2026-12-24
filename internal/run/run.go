@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -18,6 +19,8 @@ type Cmd struct {
 	Name  string
 	Args  []string
 	Stdin string
+	// Env is added to the environment, as NAME=value. It is never logged.
+	Env []string
 	// OnLine, when set, receives each line of combined output as it arrives.
 	OnLine func(string)
 	// Quiet keeps routine work that succeeds out of the log.
@@ -44,6 +47,9 @@ type OS struct{}
 func (OS) Run(ctx context.Context, c Cmd) (Result, error) {
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	cmd.WaitDelay = 3 * time.Second
+	if len(c.Env) > 0 {
+		cmd.Env = append(os.Environ(), c.Env...)
+	}
 	if c.Stdin != "" {
 		cmd.Stdin = strings.NewReader(c.Stdin)
 	}

@@ -124,6 +124,8 @@ func (e *Engine) Start(s spec.Spec, templateID string) (*Launch, error) {
 	add := func(id, title string, soft bool, f func(context.Context, func(string)) error) {
 		l.Steps = append(l.Steps, &Step{ID: id, Title: title, Status: Waiting, Lines: []string{}, run: f, soft: soft})
 	}
+	// Asked when needed, since the user may change it before trying again.
+	limited := func() bool { a, err := e.Store.Access(); return err == nil && a.Limited }
 	inSandbox := func(id, title string, soft bool, text func(context.Context) (string, error)) {
 		add(id, title, soft, func(ctx context.Context, log func(string)) error {
 			body, err := text(ctx)
@@ -131,7 +133,10 @@ func (e *Engine) Start(s spec.Spec, templateID string) (*Launch, error) {
 				return err
 			}
 			_, err = e.Sbx.Script(ctx, l.sandbox(), body, log)
-			return shorten(err)
+			if err = shorten(err); err != nil && id == "repo" && ctx.Err() == nil && limited() {
+				return fmt.Errorf("%w. Your GitHub token for sandboxes may not include %s. Add the repository to the token on https://github.com/settings/personal-access-tokens and try again", err, repo)
+			}
+			return err
 		})
 	}
 
@@ -217,7 +222,7 @@ func (e *Engine) Start(s spec.Spec, templateID string) (*Launch, error) {
 		})
 	}
 	inSandbox("check", "Check that everything works", true, func(context.Context) (string, error) {
-		return script.Check(s, usesGitHub), nil
+		return script.Check(s, repo, limited()), nil
 	})
 	if p := strings.TrimSpace(s.Claude.FirstPrompt); p != "" {
 		add("prompt", "Give Claude its first task", true, func(ctx context.Context, _ func(string)) error {
@@ -321,6 +326,9 @@ func (e *Engine) preflight(ctx context.Context, s spec.Spec, github, fresh bool,
 	if github {
 		if !has("github") {
 			return errors.New("sandboxes have no GitHub access yet. Fix this under Logins, then try again")
+		}
+		if a, err := e.Store.Access(); err == nil && a.Expired() {
+			return errors.New("the GitHub token for sandboxes has expired. Make a new one under Logins, then try again")
 		}
 		log("✓ GitHub access is stored")
 	}

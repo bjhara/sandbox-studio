@@ -152,6 +152,32 @@ func (s *Store) SaveSettings(v Settings) error {
 	return s.writeYAML("settings.yaml", v)
 }
 
+// Access is what is known about the GitHub token stored with Docker. The token
+// itself is never written down here.
+type Access struct {
+	// Limited means a token for chosen repositories instead of the whole login.
+	Limited bool      `yaml:"limited"`
+	Expires time.Time `yaml:"expires,omitempty"`
+}
+
+// Expired reports whether the token no longer works.
+func (a Access) Expired() bool { return !a.Expires.IsZero() && time.Now().After(a.Expires) }
+
+// Access returns what SaveAccess saved.
+func (s *Store) Access() (Access, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out Access
+	return out, s.readYAML("github-access.yaml", &out)
+}
+
+// SaveAccess remembers which kind of token sandboxes use.
+func (s *Store) SaveAccess(a Access) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.writeYAML("github-access.yaml", a)
+}
+
 // Memories returns what is remembered, keyed by sandbox ID.
 func (s *Store) Memories() (map[string]Memory, error) {
 	s.mu.Lock()

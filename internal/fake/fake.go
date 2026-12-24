@@ -45,6 +45,7 @@ type State struct {
 	NetworkMode     string              `json:"networkMode"`
 	Secrets         map[string]string   `json:"secrets"`
 	SigningKeys     []string            `json:"signingKeys"`
+	TokenExpires    time.Time           `json:"tokenExpires"`
 	Boxes           []*Box              `json:"boxes"`
 	Snapshots       []string            `json:"snapshots"`
 	Repos           []map[string]any    `json:"repos"`
@@ -67,15 +68,18 @@ type World struct {
 	Delay time.Duration
 
 	mu sync.Mutex
+	// token is GH_TOKEN for the running command.
+	token string
 }
 
 // New returns an account where everything is set up.
 func New() *World {
 	return &World{State: State{
-		NetworkMode: "allow-all",
-		Secrets:     map[string]string{"anthropic": "oauth_refresh", "github": "token"},
-		Env:         map[string][]string{},
-		Work:        `{"repos":[{"path":".","branch":"main","remote":true,"uncommitted":0,"unpushed":0,"stashes":0}],"looseFiles":0}`,
+		NetworkMode:  "allow-all",
+		TokenExpires: time.Now().Add(90 * 24 * time.Hour),
+		Secrets:      map[string]string{"anthropic": "oauth_refresh", "github": "token"},
+		Env:          map[string][]string{},
+		Work:         `{"repos":[{"path":".","branch":"main","remote":true,"uncommitted":0,"unpushed":0,"stashes":0}],"looseFiles":0}`,
 		Repos: []map[string]any{
 			{"full_name": "octo/webshop", "description": "The shop", "private": true, "default_branch": "main", "pushed_at": "2026-12-20T10:00:00Z"},
 			{"full_name": "octo/dotfiles", "description": "", "private": false, "default_branch": "main", "pushed_at": "2026-11-02T10:00:00Z"},
@@ -120,6 +124,12 @@ func (w *World) Run(ctx context.Context, c run.Cmd) (run.Result, error) {
 	var out, errOut strings.Builder
 	name := strings.TrimSuffix(filepath.Base(c.Name), ".exe")
 	w.Calls = append(w.Calls, name+" "+strings.Join(c.Args, " "))
+	w.token = ""
+	for _, e := range c.Env {
+		if v, ok := strings.CutPrefix(e, "GH_TOKEN="); ok {
+			w.token = v
+		}
+	}
 	code := w.exec(name, c.Args, c.Stdin, &out, &errOut)
 	if c.OnLine != nil {
 		for l := range strings.Lines(errOut.String() + out.String()) {
@@ -140,6 +150,7 @@ func (w *World) Main(args []string, stdin io.Reader, stdout, stderr io.Writer) i
 		data, _ := io.ReadAll(stdin)
 		input = string(data)
 	}
+	w.token = os.Getenv("GH_TOKEN")
 	code := w.exec(args[0], args[1:], input, stdout, stderr)
 	if err := w.Save(); err != nil {
 		fmt.Fprintln(stderr, "error:", err)
@@ -332,6 +343,9 @@ func (w *World) script(body string, out io.Writer) int {
 		fmt.Fprintln(out, w.Work)
 	case strings.Contains(body, "claude auth status"):
 		fmt.Fprint(out, "✓ Claude is logged in\n✓ Claude attribution is off\n✓ Commits are signed\n")
+		if strings.Contains(body, "push --dry-run") {
+			fmt.Fprintln(out, "✓ Can push")
+		}
 	case strings.Contains(body, "job() {"):
 		for l := range strings.Lines(body) {
 			if _, rest, ok := strings.Cut(l, "job '"); ok {
@@ -381,6 +395,16 @@ func (w *World) gh(args []string, out, errOut io.Writer) int {
 	if args[0] == "auth" {
 		fmt.Fprintln(out, "gho_fake")
 		return 0
+	}
+	if args[1] == "-i" {
+		// GitHub knows every token but this one.
+		if strings.HasSuffix(w.token, "_wrong") {
+			fmt.Fprint(out, "HTTP/2.0 401 Unauthorized\r\n\r\n{}")
+			fmt.Fprintln(errOut, "gh: Bad credentials (HTTP 401)")
+			return 1
+		}
+		fmt.Fprintf(out, "HTTP/2.0 200 OK\r\nGithub-Authentication-Token-Expiration: %s\r\n\r\n", w.TokenExpires.UTC().Format("2006-01-02 15:04:05 MST"))
+		args = slices.Delete(slices.Clone(args), 1, 2)
 	}
 	p, _, _ := strings.Cut(args[1], "?")
 	post := slices.Contains(args, "POST")

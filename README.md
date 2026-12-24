@@ -40,6 +40,15 @@ You need Windows 11 on an Intel or AMD processor.
    | GitHub in sandboxes | Stores your `gh` login for all sandboxes | |
    | Signed commits | Adds a signing key made for this app to your GitHub account | see below |
 
+## GitHub in sandboxes
+
+**Settings** lets you choose what sandboxes can reach on GitHub:
+
+- **Only the repositories you choose.** The page opens GitHub's form for a fine-grained token with the right permissions filled in. You pick the repositories and paste the token. This is the safer choice, because programs in a sandbox can use the access.
+- **Everything your GitHub login can reach.** This uses the login of `gh` on your computer.
+
+Either way the token is stored with Docker, and the app keeps no copy. With a limited token, a repository that the app creates must be added to the token before the first push. The launch stops there and tells you, and continues when you try again. Fine-grained tokens cannot push to repositories where you are an outside collaborator, or to other people's public repositories.
+
 ## Signed commits
 
 The app makes its own SSH key, 3072-bit RSA, the first time it needs one. If there already is a key, it is kept, whatever its type. The key can only sign. It gives no access to your repositories, but it is copied into each sandbox that signs commits, so a program there could sign as you.
