@@ -371,7 +371,7 @@ func TestSandboxActions(t *testing.T) {
 		}
 	}
 	_, ports := r.do("GET", at+"/ports", nil)
-	if p := ports["list"].([]any)[0].(map[string]any); p["port"] != 8080.0 || p["url"] == "" {
+	if p := ports["list"].([]any)[0].(map[string]any); p["sandbox_port"] != 8080.0 || p["url"] == "" {
 		t.Errorf("%v", p)
 	}
 	if code, _ := r.do("DELETE", at, nil); code != 200 || len(r.world.Boxes) != 0 {

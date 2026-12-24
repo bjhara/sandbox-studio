@@ -35,7 +35,7 @@ type Sandbox struct {
 
 // Port is one published port.
 type Port struct {
-	Port int    `json:"port"`
+	Port int    `json:"sandbox_port"`
 	URL  string `json:"url"`
 }
 
@@ -253,28 +253,8 @@ func (c *Client) Extend(ctx context.Context, sandbox string, d time.Duration) er
 
 // Ports lists published ports.
 func (c *Client) Ports(ctx context.Context, sandbox string) ([]Port, error) {
-	var raw []map[string]any
-	if err := c.json(ctx, &raw, "port", "ls", sandbox); err != nil {
-		return nil, err
-	}
 	out := []Port{}
-	for _, m := range raw {
-		p := Port{}
-		for _, k := range []string{"sandbox_port", "port", "container_port"} {
-			if n, ok := m[k].(float64); ok {
-				p.Port = int(n)
-				break
-			}
-		}
-		for _, k := range []string{"url", "public_url"} {
-			if s, ok := m[k].(string); ok {
-				p.URL = s
-				break
-			}
-		}
-		out = append(out, p)
-	}
-	return out, nil
+	return out, c.json(ctx, &out, "port", "ls", sandbox)
 }
 
 // Publish exposes a port on a public URL.

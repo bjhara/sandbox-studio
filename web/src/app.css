@@ -1,0 +1,83 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#eef3f2, #0e1a1c);
+  --surface: light-dark(#ffffff, #15262a);
+  --sunken: light-dark(#e2ebe9, #0a1416);
+  --ink: light-dark(#12292c, #e2ecea);
+  --muted: light-dark(#52676a, #93a9a9);
+  --line: light-dark(#cbd9d7, #29434a);
+  --accent: light-dark(#0f646a, #63c5c4);
+  --on-accent: light-dark(#ffffff, #062326);
+  --sand: light-dark(#8f5400, #f3b94d);
+  --good: light-dark(#1f7341, #74d295);
+  --bad: light-dark(#ad3127, #ff9589);
+  --mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+  --radius: 8px;
+  font: 15px/1.5 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.6rem; font-weight: 650; letter-spacing: -0.015em; line-height: 1.2; text-wrap: balance; }
+h2 { font-size: 1.05rem; font-weight: 650; }
+h3 { font-size: 0.95rem; font-weight: 600; }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, pre { font-family: var(--mono); font-size: 0.87em; }
+
+button, .button, input, select, textarea { font: inherit; color: inherit; }
+button, .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  min-height: 2.25rem; padding: 0.3rem 0.85rem; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--surface); text-decoration: none; cursor: pointer; white-space: nowrap; color: var(--ink);
+}
+button:hover:not(:disabled), .button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.primary:hover:not(:disabled) { filter: brightness(1.1); }
+.danger { color: var(--bad); }
+.plain { border-color: transparent; background: none; color: var(--accent); padding-inline: 0.5rem; }
+.small { min-height: 1.85rem; padding: 0.1rem 0.6rem; font-size: 0.9rem; }
+
+input:not([type='checkbox'], [type='radio']), select, textarea {
+  width: 100%; min-height: 2.25rem; padding: 0.35rem 0.6rem; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--surface);
+}
+textarea { resize: vertical; line-height: 1.45; }
+.code { font-family: var(--mono); font-size: 0.88rem; }
+input[type='checkbox'], input[type='radio'] { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--accent); flex: none; }
+[aria-invalid='true'] { border-color: var(--bad) !important; }
+
+.field { display: grid; gap: 0.25rem; align-content: start; }
+.field > span, .label { font-weight: 600; font-size: 0.92rem; }
+.hint { color: var(--muted); font-size: 0.88rem; }
+.error { color: var(--bad); font-size: 0.88rem; }
+.muted { color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.between { justify-content: space-between; }
+.stack { display: grid; gap: 1rem; }
+.stack > *, .grid > * { min-width: 0; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+.check { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; }
+.check > input { margin-top: 0.22rem; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; }
+.notice { border: 1px solid var(--sand); border-radius: 12px; padding: 1rem 1.25rem; background: color-mix(in oklab, var(--sand) 9%, var(--surface)); }
+.notice.bad { border-color: var(--bad); background: color-mix(in oklab, var(--bad) 8%, var(--surface)); }
+.dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--muted); flex: none; }
+.dot.ok, .dot.running { background: var(--good); }
+.dot.missing, .dot.failed, .dot.error { background: var(--bad); }
+.dot.busy { background: var(--sand); }
+
+dialog {
+  width: min(34rem, calc(100vw - 2rem)); padding: 1.5rem; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--surface); color: var(--ink);
+}
+dialog.wide { width: min(56rem, calc(100vw - 2rem)); }
+dialog::backdrop { background: rgb(5 15 17 / 0.55); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .spin { animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { rotate: 1turn; } }
+}

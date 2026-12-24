@@ -53,6 +53,8 @@ type Memory struct {
 	DetachKeys string `json:"detachKeys" yaml:"detachKeys"`
 	Repo       string `json:"repo" yaml:"repo,omitempty"`
 	Template   string `json:"template" yaml:"template,omitempty"`
+	// OnTimeout is "stop" or "delete", so the page can warn in time.
+	OnTimeout string `json:"onTimeout" yaml:"onTimeout,omitempty"`
 }
 
 // Store reads and writes the data folder.

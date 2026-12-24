@@ -181,7 +181,7 @@ func (e *Engine) Start(s spec.Spec, templateID string) (*Launch, error) {
 			return err
 		}
 		l.set(func() { l.SandboxID = id })
-		return e.Store.Remember(id, &store.Memory{DetachKeys: s.DetachKeys, Repo: repo, Template: templateName})
+		return e.Store.Remember(id, &store.Memory{DetachKeys: s.DetachKeys, Repo: repo, Template: templateName, OnTimeout: s.OnTimeout})
 	})
 	inSandbox("claude", "Apply your Claude settings", false, func(context.Context) (string, error) {
 		return script.Claude(s, entries), nil
