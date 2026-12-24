@@ -28,7 +28,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - `internal/fake`: imitates `sbx` and `gh` for tests and the demo
 - `web/src`: the page. `lib/api.ts` has the types, `pages/` one file per page
 
-`launch`, `sbx`, `gh`, `store` and `term` have no test files of their own. The tests in `internal/server` run them through the API, against the fake. Add tests there.
+`launch`, `sbx`, `gh`, `store` and `term` have few or no tests of their own. The tests in `internal/server` run them through the API, against the fake. Add tests there.
 
 ## Conventions
 

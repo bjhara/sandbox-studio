@@ -3,8 +3,8 @@
 package store
 
 import (
-	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"encoding/hex"
 	"encoding/pem"
 	"errors"
@@ -323,12 +323,13 @@ func (s *Store) once(name string, create func() (string, error)) (string, error)
 	return v, s.write(path, []byte(v))
 }
 
-// SigningKey returns the key pair for signing commits, creating it once. The
-// key is only ever registered on GitHub for signing, so it cannot be used to
-// log in or push.
+// SigningKey returns the key pair for signing commits, creating a
+// 3072-bit RSA key if there is none. An existing key is kept, whatever its
+// type. The key is only ever registered on GitHub for signing, so it cannot be
+// used to log in or push.
 func (s *Store) SigningKey() (private, public string, err error) {
 	private, err = s.once("signing_key", func() (string, error) {
-		_, key, err := ed25519.GenerateKey(rand.Reader)
+		key, err := rsa.GenerateKey(rand.Reader, 3072)
 		if err != nil {
 			return "", err
 		}
