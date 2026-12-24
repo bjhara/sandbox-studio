@@ -25,7 +25,7 @@ You need Windows 11 on an Intel or AMD processor.
    winget install GitHub.cli
    ```
 
-2. Download `sandbox-studio.exe` from the [latest release](../../releases/latest) and run it. Your browser opens. Keep the terminal window open while you use it.
+2. Get `sandbox-studio.exe`, either from the [latest release](../../releases/latest) if it is attached there or by [building it yourself](#build-it-yourself), and run it. Your browser opens. Keep the terminal window open while you use it.
 
    The program is not code signed, so Windows may warn about it the first time.
 
@@ -103,9 +103,36 @@ Log in with the commands in the table above, over SSH. A login page that wants t
 
 Settings, templates (one YAML file each) and the signing key are in `%AppData%\sandbox-studio` on Windows and `~/.config/sandbox-studio` on Linux. Use `--data` for another folder and `--port` for another port. Environment variables in a template are stored as plain text.
 
+## Build it yourself
+
+You need [Git](https://git-scm.com/), [Go](https://go.dev/dl/) 1.26 or later and [Node.js](https://nodejs.org/) 24 or later. On Windows:
+
+```powershell
+winget install Git.Git
+winget install GoLang.Go
+winget install OpenJS.NodeJS.LTS
+```
+
+Open a new terminal, then:
+
+```powershell
+gh repo clone bjhara/sandbox-studio
+cd sandbox-studio
+npm --prefix web ci
+npm --prefix web run build
+go build -o sandbox-studio.exe .
+.\sandbox-studio.exe
+```
+
+If PowerShell refuses to run `npm`, write `npm.cmd` instead. Build the page before the program, because `go build` puts the finished page inside it.
+
+On Linux the steps are the same, but build with `go build -o sandbox-studio .` and start it with `./sandbox-studio`. To build for a Raspberry Pi on another Linux computer, use `GOOS=linux GOARCH=arm64 go build -o sandbox-studio-linux-arm64 .`
+
+`./check.sh --build` runs every check and then builds all the programs into `dist/`. It needs bash and the browser described below.
+
 ## Development
 
-Go with a Svelte page that is built into the program. You need Go 1.26 and Node.js 24.
+Go with a Svelte page that is built into the program. The scripts need bash.
 
 ```console
 ./check.sh                  # every check; there is no hosted CI
