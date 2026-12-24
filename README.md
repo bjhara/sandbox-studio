@@ -128,22 +128,21 @@ If PowerShell refuses to run `npm`, write `npm.cmd` instead. Build the page befo
 
 On Linux the steps are the same, but build with `go build -o sandbox-studio .` and start it with `./sandbox-studio`. To build for a Raspberry Pi on another Linux computer, use `GOOS=linux GOARCH=arm64 go build -o sandbox-studio-linux-arm64 .`
 
-`./check.sh --build` runs every check and then builds all the programs into `dist/`. It needs bash and the browser described below.
+`./check.sh --build` runs every check and then builds all the programs into `dist/`. It needs bash and `./setup.sh` to have been run once.
 
 ## Development
 
 Go with a Svelte page that is built into the program. The scripts need bash.
 
 ```console
+./setup.sh                  # once: dependencies and the browser for the tests
 ./check.sh                  # every check; there is no hosted CI
 ./check.sh --build          # also writes programs to dist/
 web/e2e/start.sh 7391       # try it with a simulated account: http://127.0.0.1:7391/?token=demo
 cd web && npm run dev       # page with live reload, uses the app on port 7391
 ```
 
-The browser tests need Chromium once: `cd web && npx playwright install --with-deps chromium-headless-shell`.
-
-Packages are described in `internal/catalog/catalog.yaml`. `internal/script` holds everything that runs inside a sandbox, and `internal/launch` the steps of a launch.
+[AGENTS.md](AGENTS.md) describes the code, its conventions and how to work on it, for people as well as coding agents.
 
 ## License
 

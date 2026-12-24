@@ -1,0 +1,21 @@
+# Notes on `sbx`
+
+What we learned by running `sbx` 0.57.0 against real cloud sandboxes, where it is not obvious from `--help`. Check again when `sbx` is updated.
+
+- `sbx --cloud exec -i NAME bash -s` takes a script on stdin and passes on its exit code. Exit code 125 means the sandbox does not exist.
+- `exec` starts a stopped sandbox. Right after `stop` it fails with "is stopping" instead, for up to two minutes. `startBox` in `internal/server` waits for that.
+- The first task is given with `sbx --cloud run --detach-keys KEYS ID -- "task"`. The form with `--name NAME claude -- "task"` fails for sandboxes made from a snapshot. The task is ignored if Claude already has a session.
+- `run` and `attach` need a terminal, so `internal/term` gives them one.
+- Values in `--env-file` are taken literally. Quotes are kept, and line breaks are not possible.
+- `port ls --format json` calls the port `sandbox_port`.
+- Sandboxes made from a snapshot report no agent, but `attach` still opens Claude, and the stored logins work.
+- Saving a snapshot took 13 seconds for a small sandbox and over a minute with a browser installed.
+
+Inside a sandbox:
+
+- There is no git identity, no Node.js and no C compiler. `python3`, `git`, `gh`, `docker`, `curl` and `make` are there.
+- The group `adm` is missing, which breaks the Debian package of Redis until it is created.
+- Node.js 26 needs `libatomic1`.
+- `apt-get update` can fail in the first seconds after creation, so it is tried three times.
+- Claude reads `/etc/claude-code/managed-settings.json`, which wins over settings in the repository. This is how attribution is turned off.
+- The image has a `CLAUDE.md` in `/home/agent`, above the workspace. By default Claude Code then ignores an `AGENTS.md` in the repository.

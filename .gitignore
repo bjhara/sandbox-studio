@@ -8,3 +8,4 @@ web/dist/*
 /test-results/
 web/test-results/
 web/playwright-report/
+.claude/settings.local.json
