@@ -11,6 +11,8 @@ What we learned by running `sbx` 0.57.0 against real cloud sandboxes, where it i
 - Sandboxes made from a snapshot report no agent, but `attach` still opens Claude, and the stored logins work.
 - Saving a snapshot took 13 seconds for a small sandbox and over a minute with a browser installed.
 
+The app runs `exec` in running sandboxes all the time to see what Claude is doing. It lists the sandboxes right before, since `exec` would start a stopped one and that costs money.
+
 Inside a sandbox:
 
 - There is no git identity, no Node.js and no C compiler. `python3`, `git`, `gh`, `docker`, `curl` and `make` are there.
@@ -18,4 +20,6 @@ Inside a sandbox:
 - Node.js 26 needs `libatomic1`.
 - `apt-get update` can fail in the first seconds after creation, so it is tried three times.
 - Claude reads `/etc/claude-code/managed-settings.json`, which wins over settings in the repository. This is how attribution is turned off.
+- Hooks in the managed settings note what Claude is doing in `~/.config/sandbox-studio/state`. After a permission is given, the state stays `waiting` until the tool has finished, because no hook tells about the answer.
+- Every `exec -it` has terminals of its own, so `/dev/pts` does not list the others. They are found through `/proc/*/fd/0`.
 - The image has a `CLAUDE.md` in `/home/agent`, above the workspace. By default Claude Code then ignores an `AGENTS.md` in the repository, so the managed settings tell it to read both.

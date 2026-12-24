@@ -50,7 +50,7 @@ func TestScriptsAreValidBash(t *testing.T) {
 		"claude": Claude(s, everything(t)), "git": Git(id), "packages": Packages(everything(t)),
 		"packages+start": Packages(everything(t)) + StartServices, "none": Packages(nil),
 		"clone": Clone("o/r", "feature/x"), "init": InitRepo("o/r", hostile, hostile, everything(t)),
-		"setup": Setup(hostile), "check": Check(s, true), "work": WorkState,
+		"setup": Setup(hostile), "check": Check(s, true), "work": WorkState, "probe": Probe,
 	} {
 		if out, err := bash(t, t.TempDir(), body, "-n"); err != nil {
 			t.Errorf("%s: %v\n%s", name, err, out)
@@ -148,7 +148,7 @@ git commit -q --allow-empty -m two; touch new
 	}
 }
 
-func TestClaudeReadsAgentsMD(t *testing.T) {
+func TestClaudeGetsItsManagedSettings(t *testing.T) {
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".local/bin"), 0o755); err != nil {
 		t.Fatal(err)
@@ -166,12 +166,19 @@ func TestClaudeReadsAgentsMD(t *testing.T) {
 	}
 	var managed struct {
 		PluginConfigs map[string]struct{ Options map[string]string }
+		Hooks         map[string][]any
 	}
 	if err := json.Unmarshal(data, &managed); err != nil {
 		t.Fatal(err)
 	}
 	if got := managed.PluginConfigs["cc-plugin-agents-md@builtin"].Options["instructionFiles"]; got != "claude-md-and-agents-md" {
 		t.Errorf("instructionFiles is %q", got)
+	}
+	if len(managed.Hooks) != len(hooks()) {
+		t.Errorf("the hooks are %v", managed.Hooks)
+	}
+	if a := probe(t, home); a.Claude != ClaudeReady {
+		t.Errorf("a new sandbox reports %+v", a)
 	}
 	if !strings.Contains(InitRepo("o/r", "", "Be nice", nil), `put "AGENTS.md"`) {
 		t.Error("a new repository must get an AGENTS.md")

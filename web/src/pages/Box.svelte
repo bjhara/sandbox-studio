@@ -1,18 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { claudeLabel, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
-  import { api, get, message, type Port, type Sandbox } from '../lib/api'
+  import { api, get, message, type Port } from '../lib/api'
+  import { cloud, loadBoxes } from '../lib/cloud.svelte'
   import Copy from '../lib/Copy.svelte'
   import Dialog from '../lib/Dialog.svelte'
-  import { changing, duration, keyLabel } from '../lib/format'
-  import { app, go, poll } from '../lib/state.svelte'
+  import { duration, keyLabel } from '../lib/format'
+  import { app, go } from '../lib/state.svelte'
   import Terminal from '../lib/Terminal.svelte'
 
   let { id }: { id: string } = $props()
-  let box = $state<Sandbox | null>(null)
-  let missing = $state(false)
-  let error = $state('')
-  let now = $state(Date.now())
+  const box = $derived(cloud.boxes?.find((b) => b.id === id))
+  const error = $derived(cloud.error)
+  const now = $derived(cloud.now)
+  // The list may be older than a sandbox that was just made.
+  let fresh = $state(false)
+  const missing = $derived(fresh && !box && !error)
   let shells = $state<number[]>([])
   let tab = $state<number>(0) // 0 is Claude, others are shells
   let next = 1
@@ -22,17 +26,7 @@
   let portBusy = $state(false)
   let sshSetup = $state(false)
 
-  async function load() {
-    now = Date.now()
-    try {
-      box = (await get<Sandbox[]>('/sandboxes')).find((b) => b.id === id) ?? null
-      missing = !box
-      error = ''
-    } catch (e) {
-      error = message(e)
-    }
-  }
-  onMount(() => poll(load, () => (box && changing(box.status) ? 3000 : 10000)))
+  onMount(() => void loadBoxes().then(() => (fresh = true)))
 
   const running = $derived(box?.status === 'running')
   $effect(() => {
@@ -77,10 +71,11 @@
       <h1>{box.name}</h1>
       <span class="muted">
         {box.status}{#if running}, {left === null ? 'no deadline' : `${duration(left)} left`}{/if}
+        {#if claudeLabel(box)}· <span class={{ soon: needsYou(box) }}>{claudeLabel(box)}</span>{/if}
         {#if box.repo}· <a href="https://github.com/{box.repo}" target="_blank" rel="noreferrer">{box.repo}</a>{/if}
       </span>
     </div>
-    <Actions {box} onchange={load} ondeleted={() => go('/')} />
+    <Actions {box} onchange={loadBoxes} ondeleted={() => go('/')} />
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
 
@@ -167,6 +162,7 @@
   .off { visibility: hidden; }
   .empty { flex: 1; display: grid; place-content: center; text-align: center; color: var(--muted); }
   aside { overflow-y: auto; align-content: start; gap: 1.75rem; }
+  .soon { color: var(--sand); font-weight: 600; }
   .tight { gap: 0.6rem; }
   .port { display: flex; justify-content: space-between; align-items: center; }
   .publish { display: flex; gap: 0.5rem; }

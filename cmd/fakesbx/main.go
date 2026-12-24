@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bjhara/sandbox-studio/internal/fake"
+	"github.com/bjhara/sandbox-studio/internal/script"
 )
 
 func main() {
@@ -31,20 +32,32 @@ func main() {
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	args := os.Args[1:]
 	if slices.Contains(args, "-it") || slices.Contains(args, "attach") || slices.Contains(args, "--oauth") || slices.Contains(args, "login") || slices.Contains(args, "refresh") {
-		interactive(strings.Join(args, " "))
+		claude := func(string) {}
+		if slices.Contains(args, "attach") {
+			claude = func(state string) { _ = w.SetClaude(args[len(args)-1], state) }
+		}
+		interactive(strings.Join(args, " "), claude)
 		return
 	}
 	os.Exit(w.Main(append([]string{name}, args...), os.Stdin, os.Stdout, os.Stderr))
 }
 
-// interactive is a tiny program for trying out terminals.
-func interactive(command string) {
+// interactive is a tiny program for trying out terminals. A line that ends with
+// a question mark makes the pretend Claude wait for an answer.
+func interactive(command string, claude func(state string)) {
 	fmt.Printf("\x1b[1mPretend terminal\x1b[0m for: %s\r\n> ", command)
 	in := bufio.NewScanner(os.Stdin)
 	for in.Scan() {
 		if in.Text() == "exit" {
 			fmt.Print("bye\r\n")
 			os.Exit(3)
+		}
+		claude(script.ClaudeWorking)
+		time.Sleep(time.Second)
+		if strings.HasSuffix(in.Text(), "?") {
+			claude(script.ClaudeWaiting)
+		} else {
+			claude(script.ClaudeDone)
 		}
 		fmt.Printf("you said: %s\r\n> ", in.Text())
 	}

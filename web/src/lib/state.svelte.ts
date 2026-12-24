@@ -41,12 +41,15 @@ export async function loadChecks() {
   }
 }
 
-/** Runs f now and then every ms, or as often as ms() says, while the page is visible. Returns a stop function. */
-export function poll(f: () => Promise<unknown>, ms: number | (() => number)): () => void {
+/**
+ * Runs f now and then every ms, or as often as ms() says, while the page is visible or hidden() is true.
+ * Returns a stop function.
+ */
+export function poll(f: () => Promise<unknown>, ms: number | (() => number), hidden = () => false): () => void {
   let stopped = false
   let timer = 0
   const tick = async () => {
-    if (!document.hidden) await f().catch(() => {})
+    if (!document.hidden || hidden()) await f().catch(() => {})
     if (!stopped) timer = setTimeout(tick, typeof ms === 'number' ? ms : ms())
   }
   const wake = () => {

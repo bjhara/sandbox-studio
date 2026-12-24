@@ -51,6 +51,7 @@ func Claude(s spec.Spec, installed []catalog.Entry) string {
 		"pluginConfigs": map[string]any{"cc-plugin-agents-md@builtin": map[string]any{
 			"options": map[string]any{"instructionFiles": "claude-md-and-agents-md"},
 		}},
+		"hooks": hooks(),
 	}
 	if !s.Claude.Attribution {
 		managed["attribution"] = map[string]any{"commit": "", "pr": "", "sessionUrl": false}
@@ -72,6 +73,8 @@ func Claude(s spec.Spec, installed []catalog.Entry) string {
 
 	var b strings.Builder
 	b.WriteString(prelude)
+	b.WriteString(file("$conf/claude-state", stateScript))
+	b.WriteString("chmod +x \"$conf/claude-state\"\n[ -e \"$conf/state\" ] || \"$conf/claude-state\" " + ClaudeReady + "\n")
 	b.WriteString(file("$conf/managed.json", mustJSON(managed)))
 	b.WriteString("sudo mkdir -p /etc/claude-code\nsudo install -m 0644 \"$conf/managed.json\" /etc/claude-code/managed-settings.json\n")
 	b.WriteString(file("$conf/user.json", mustJSON(user)))

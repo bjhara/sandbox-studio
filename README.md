@@ -58,6 +58,12 @@ Press the detach keys (Ctrl+X, Ctrl+D unless you change them) to leave Claude wo
 
 When the time is up, a sandbox stops and keeps its files, unless you chose to delete it. Stop and Delete look for work that is not pushed first.
 
+## What Claude is doing
+
+The list shows if Claude is working, done or needs an answer, and the browser tab counts the sandboxes that need you. Tick **Notify me** above the list to get a notification as well. It arrives while the page is open, also in a background tab.
+
+This works for sandboxes made with version 0.2 or later. The app looks into running sandboxes every 15 seconds, and never into stopped ones.
+
 ## Prebuilt templates
 
 **Prebuild** on the Templates page installs a template's packages in a temporary sandbox and saves the result with Docker. New sandboxes from that template then skip the installation. If you change the template's packages, the image is ignored until you rebuild it.

@@ -83,6 +83,7 @@ export type Sandbox = {
   onTimeout: string
   attach: string
   ssh: string
+  activity: { claude: '' | 'ready' | 'working' | 'waiting' | 'done' | 'failed' | 'ended'; claudeSince: string }
 }
 export type Repo = { full_name: string; description: string | null; private: boolean; default_branch: string; pushed_at: string }
 export type Port = { sandbox_port: number; url: string }

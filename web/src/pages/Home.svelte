@@ -1,32 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { get, message, type Launch, type Sandbox, type Template } from '../lib/api'
+  import { get, type Launch, type Template } from '../lib/api'
+  import { claudeLabel, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
-  import { ago, changing, duration, packageNames } from '../lib/format'
+  import { cloud, loadBoxes, notices, setNotices } from '../lib/cloud.svelte'
+  import { ago, duration, packageNames } from '../lib/format'
   import Logins from '../lib/Logins.svelte'
   import { app, poll } from '../lib/state.svelte'
 
-  let boxes = $state<Sandbox[] | null>(null)
   let templates = $state<Template[]>([])
   let launches = $state<Launch[]>([])
-  let error = $state('')
-  let now = $state(Date.now())
-
-  async function load() {
-    now = Date.now()
-    try {
-      const [b, l] = await Promise.all([get<Sandbox[]>('/sandboxes'), get<Launch[]>('/launches')])
-      boxes = b
-      launches = l
-      error = ''
-    } catch (e) {
-      error = message(e)
-    }
-  }
+  const boxes = $derived(cloud.boxes)
+  const now = $derived(cloud.now)
 
   onMount(() => {
     get<{ templates: Template[] }>('/templates').then((t) => (templates = t.templates), () => {})
-    return poll(load, () => (boxes?.some((b) => changing(b.status)) ? 3000 : 8000))
+    void loadBoxes()
+    return poll(async () => (launches = await get<Launch[]>('/launches')), 4000)
   })
 
   const important = $derived(app.checks.filter((c) => c.state === 'missing'))
@@ -69,9 +59,16 @@
 {/if}
 
 <section class="stack">
-  <h2>Your sandboxes</h2>
-  {#if error}
-    <p class="error" role="alert">{error}</p>
+  <div class="row between">
+    <h2>Your sandboxes</h2>
+    {#if notices.blocked}
+      <span class="hint">Your browser blocks notifications for this page</span>
+    {:else if notices.supported}
+      <label class="notify"><input type="checkbox" checked={notices.on} onchange={async (e) => { const box = e.currentTarget; await setNotices(box.checked); box.checked = notices.on }} />Notify me when Claude is done or needs me</label>
+    {/if}
+  </div>
+  {#if cloud.error}
+    <p class="error" role="alert">{cloud.error}</p>
   {/if}
   {#if boxes?.length}
     <div class="scroll">
@@ -82,7 +79,8 @@
             {const left = $derived(b.expires ? Date.parse(b.expires) - now : null)}
             <tr>
               <td><a href="/sandboxes/{b.id}"><strong>{b.name}</strong></a><div class="hint">Created {ago(b.created_at, now)}</div></td>
-              <td><span class="status"><span class="dot {dot(b.status)}" aria-hidden="true"></span>{b.status}</span></td>
+              <td><span class="status"><span class="dot {dot(b.status)}" aria-hidden="true"></span>{b.status}</span>
+                {#if claudeLabel(b)}<div class={['hint', { soon: needsYou(b) }]}>{claudeLabel(b)}{#if b.activity.claude !== 'ready'}, {ago(b.activity.claudeSince, now)}{/if}</div>{/if}</td>
               <td>{#if b.repo}<a href="https://github.com/{b.repo}" target="_blank" rel="noreferrer">{b.repo}</a>{:else}<span class="muted">–</span>{/if}</td>
               <td>{b.cpus} CPU, {Math.round(b.memory_mib / 1024)} GB</td>
               <td class={{ soon: left !== null && left < 20 * 60000 }}>
@@ -90,7 +88,7 @@
                 {:else if left === null}No deadline
                 {:else}{duration(left)}{#if b.onTimeout === 'delete'}<div class="hint">then deleted</div>{/if}{/if}
               </td>
-              <td><Actions box={b} onchange={load} compact /></td>
+              <td><Actions box={b} onchange={loadBoxes} compact /></td>
             </tr>
           {/each}
         </tbody>
@@ -98,7 +96,7 @@
     </div>
   {:else if boxes}
     <p class="muted">You have no sandboxes. Pick a template above to launch one.</p>
-  {:else if !error}
+  {:else if !cloud.error}
     <p class="muted">Loading…</p>
   {/if}
 </section>
@@ -111,11 +109,12 @@
   .own { background: none; border-style: dashed; }
   .launch { display: flex; align-items: center; gap: 0.75rem; padding: 0.7rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); text-decoration: none; }
   .scroll { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table { width: 100%; min-width: 52rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th { text-align: left; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
   th, td { padding: 0.65rem 1rem; }
   tbody tr { border-top: 1px solid var(--line); }
   .status { display: inline-flex; align-items: center; gap: 0.5rem; }
+  .notify { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 400; color: var(--muted); }
   .soon { color: var(--sand); font-weight: 600; }
   .hidden { position: absolute; clip-path: inset(50%); }
 </style>

@@ -9,7 +9,7 @@ go build -o "$tmp/bin/sbx" ./cmd/fakesbx
 cp "$tmp/bin/sbx" "$tmp/bin/gh"
 go build -o "$tmp/studio" .
 mkdir -p "$tmp/data" && printf %s "${STUDIO_TOKEN:-demo}" > "$tmp/data/token"
-export FAKE_STATE="$tmp/state.json" FAKE_DELAY="${FAKE_DELAY:-150ms}" PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null
+export STUDIO_WATCH_EVERY="${STUDIO_WATCH_EVERY:-500ms}" FAKE_STATE="$tmp/state.json" FAKE_DELAY="${FAKE_DELAY:-150ms}" PATH="$tmp/bin:$PATH" GIT_CONFIG_GLOBAL=/dev/null
 sbx init
 "$tmp/studio" --no-browser --port "$1" --data "$tmp/data" &
 trap 'kill %1; rm -rf "$tmp"' EXIT INT TERM
