@@ -1,6 +1,7 @@
 package script
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -144,5 +145,35 @@ git commit -q --allow-empty -m two; touch new
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s in %s", want, out)
 		}
+	}
+}
+
+func TestClaudeReadsAgentsMD(t *testing.T) {
+	home := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".local/bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the script away from the real /etc.
+	if err := os.WriteFile(filepath.Join(home, ".local/bin/sudo"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := bash(t, home, Claude(spec.Default(), nil)); err != nil {
+		t.Fatal(err, out)
+	}
+	data, err := os.ReadFile(filepath.Join(home, ".config/sandbox-studio/managed.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var managed struct {
+		PluginConfigs map[string]struct{ Options map[string]string }
+	}
+	if err := json.Unmarshal(data, &managed); err != nil {
+		t.Fatal(err)
+	}
+	if got := managed.PluginConfigs["cc-plugin-agents-md@builtin"].Options["instructionFiles"]; got != "claude-md-and-agents-md" {
+		t.Errorf("instructionFiles is %q", got)
+	}
+	if !strings.Contains(InitRepo("o/r", "", "Be nice", nil), `put "AGENTS.md"`) {
+		t.Error("a new repository must get an AGENTS.md")
 	}
 }

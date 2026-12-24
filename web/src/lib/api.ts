@@ -7,7 +7,7 @@ export type Spec = {
   onTimeout: string
   detachKeys: string
   packages: Package[]
-  repo: { mode: string; fullName: string; branch: string; description: string; public: boolean; claudeMd: string }
+  repo: { mode: string; fullName: string; branch: string; description: string; public: boolean; agentsMd: string }
   claude: {
     model: string
     effort: string

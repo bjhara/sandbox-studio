@@ -7,6 +7,7 @@ It makes sure, every time, that:
 - you are logged in to Docker, Claude and GitHub before anything is created
 - Claude does not credit itself in commits and pull requests (a setting, off by default)
 - commits have your name and are signed
+- Claude reads the repository's `AGENTS.md`, which it otherwise skips in Docker's sandboxes
 
 ![A finished launch](docs/launch.png)
 

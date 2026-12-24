@@ -18,4 +18,4 @@ Inside a sandbox:
 - Node.js 26 needs `libatomic1`.
 - `apt-get update` can fail in the first seconds after creation, so it is tried three times.
 - Claude reads `/etc/claude-code/managed-settings.json`, which wins over settings in the repository. This is how attribution is turned off.
-- The image has a `CLAUDE.md` in `/home/agent`, above the workspace. By default Claude Code then ignores an `AGENTS.md` in the repository.
+- The image has a `CLAUDE.md` in `/home/agent`, above the workspace. By default Claude Code then ignores an `AGENTS.md` in the repository, so the managed settings tell it to read both.

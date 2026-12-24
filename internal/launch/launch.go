@@ -206,7 +206,7 @@ func (e *Engine) Start(s spec.Spec, templateID string) (*Launch, error) {
 		})
 	case spec.RepoNew:
 		inSandbox("repo", "Fill the new repository", false, func(context.Context) (string, error) {
-			return script.InitRepo(repo, s.Repo.Description, s.Repo.ClaudeMD, entries), nil
+			return script.InitRepo(repo, s.Repo.Description, s.Repo.AgentsMD, entries), nil
 		})
 	}
 	if strings.TrimSpace(s.Setup) != "" {

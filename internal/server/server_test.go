@@ -130,7 +130,7 @@ func TestLaunchWithEverything(t *testing.T) {
 	r := newRig(t)
 	s := request("shop")
 	s.Packages = []spec.Package{{ID: "node", Version: "24"}, {ID: "postgres"}}
-	s.Repo = spec.Repo{Mode: spec.RepoNew, FullName: "fresh", ClaudeMD: "Be nice"}
+	s.Repo = spec.Repo{Mode: spec.RepoNew, FullName: "fresh", AgentsMD: "Be nice"}
 	s.Env = []spec.EnvVar{{Key: "SECRET", Value: "hunter2"}}
 	s.Setup = "npm test"
 	s.Claude.FirstPrompt = "Build it"

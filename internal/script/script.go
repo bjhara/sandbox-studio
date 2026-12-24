@@ -45,7 +45,13 @@ type Identity struct {
 // Claude applies the Claude Code settings. It holds nothing secret, so it is
 // also used for snapshots.
 func Claude(s spec.Spec, installed []catalog.Entry) string {
-	managed := map[string]any{}
+	// The image has a CLAUDE.md in the home folder. Without this setting Claude
+	// Code reads that one and skips the AGENTS.md of the repository.
+	managed := map[string]any{
+		"pluginConfigs": map[string]any{"cc-plugin-agents-md@builtin": map[string]any{
+			"options": map[string]any{"instructionFiles": "claude-md-and-agents-md"},
+		}},
+	}
 	if !s.Claude.Attribution {
 		managed["attribution"] = map[string]any{"commit": "", "pr": "", "sessionUrl": false}
 	}
@@ -275,7 +281,7 @@ git log -1 --format='On %%h: %%s'
 }
 
 // InitRepo fills a new, empty repository with a first commit and pushes it.
-func InitRepo(fullName, description, claudeMD string, installed []catalog.Entry) string {
+func InitRepo(fullName, description, agentsMD string, installed []catalog.Entry) string {
 	_, name, _ := strings.Cut(fullName, "/")
 	readme := "# " + name + "\n"
 	if d := strings.TrimSpace(description); d != "" {
@@ -288,8 +294,8 @@ func InitRepo(fullName, description, claudeMD string, installed []catalog.Entry)
 	b.WriteString("if ! git rev-parse -q --verify HEAD >/dev/null; then\n")
 	b.WriteString(file("README.md", readme))
 	b.WriteString(file(".gitignore", catalog.Gitignore(installed)))
-	if t := strings.TrimSpace(claudeMD); t != "" {
-		b.WriteString(file("CLAUDE.md", t+"\n"))
+	if t := strings.TrimSpace(agentsMD); t != "" {
+		b.WriteString(file("AGENTS.md", t+"\n"))
 	}
 	b.WriteString("git add -A\ngit commit -q -m 'Start the project'\nfi\ngit push -q -u origin main\necho 'Pushed the first commit'\n")
 	return b.String()
