@@ -9,9 +9,11 @@ cd "$(dirname "$0")"
 
 pids=()
 (cd web && npm run --silent check) & pids+=($!)
-(cd web && npm test --silent -- --passWithNoTests) & pids+=($!)
+(cd web && npm test --silent) & pids+=($!)
 (test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test ./...) & pids+=($!)
 (GOOS=windows go vet ./...) & pids+=($!)
+# Browser tests need Chromium once: cd web && npx playwright install --with-deps chromium-headless-shell
+(cd web && npm run --silent e2e -- --reporter=dot) & pids+=($!)
 failed=0
 for p in "${pids[@]}"; do wait "$p" || failed=1; done
 [ $failed -eq 0 ] || { echo "Some checks failed"; exit 1; }

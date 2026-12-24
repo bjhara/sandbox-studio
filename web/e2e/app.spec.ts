@@ -1,0 +1,142 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const shot = (page: Page, name: string) =>
+  process.env['SHOTS'] ? page.screenshot({ path: `${process.env['SHOTS']}/${name}.png`, fullPage: true }) : undefined
+
+test.beforeEach(async ({ page }) => {
+  page.on('pageerror', (e) => expect(e.message, 'no script errors').toBe(''))
+  await page.goto('/?token=demo')
+  await expect(page.getByRole('heading', { name: 'Start a sandbox' })).toBeVisible()
+})
+
+test('a missing signing key can be added with one click', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'Set this up once' })).toBeVisible()
+  await shot(page, '01-home-first')
+  await page.getByRole('button', { name: 'Add my signing key' }).click()
+  await expect(page.getByRole('heading', { name: 'Set this up once' })).toBeHidden()
+})
+
+test('launch from a template with an existing repository', async ({ page }) => {
+  await page.getByRole('link', { name: /Web app/ }).click()
+  await expect(page.getByRole('heading', { name: 'New sandbox from Web app' })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /PostgreSQL/ })).toBeChecked()
+  await page.getByText('Existing', { exact: true }).click()
+  await page.getByPlaceholder('owner/name').fill('octo/webshop')
+  await page.getByPlaceholder('owner/name').blur()
+  await expect(page.getByLabel('Name', { exact: true })).toHaveValue('webshop')
+  await page.getByLabel('Branch').selectOption('feature/cart')
+  await page.getByLabel('Node.js version').selectOption('24')
+  await shot(page, '02-new')
+  await page.getByRole('button', { name: 'Launch' }).click()
+  await expect(page.getByRole('heading', { name: 'Launching webshop' })).toBeVisible()
+  await shot(page, '03-launching')
+  await expect(page.getByRole('heading', { name: 'webshop is ready' })).toBeVisible()
+  await expect(page.getByText('✓ Claude attribution is off')).toBeVisible()
+  await shot(page, '04-ready')
+  await page.getByRole('link', { name: 'Open sandbox' }).click()
+  await expect(page.getByText('sbx --cloud attach --detach-keys "ctrl-x,ctrl-d" webshop')).toBeVisible()
+  await expect(page.locator('.xterm-rows').first()).toContainText('Pretend terminal')
+  await page.locator('.xterm').first().click()
+  await page.keyboard.type('hello')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.xterm-rows').first()).toContainText('you said: hello')
+  await page.getByRole('button', { name: 'Open a shell' }).click()
+  await expect(page.getByRole('tab', { name: 'Shell 1' })).toHaveAttribute('aria-selected', 'true')
+  await page.getByLabel('Port', { exact: true }).fill('3000')
+  await page.getByRole('button', { name: 'Open port' }).click()
+  await expect(page.getByRole('link', { name: 'Port 3000' })).toBeVisible()
+  await shot(page, '05-sandbox')
+})
+
+test('mistakes are pointed out next to the field', async ({ page }) => {
+  await page.getByRole('link', { name: 'New sandbox' }).click()
+  await page.getByLabel('Name', { exact: true }).fill('-bad-')
+  await page.getByRole('button', { name: 'Launch' }).click()
+  await expect(page.getByText(/^Use 2–63 letters/)).toBeVisible()
+})
+
+test('packages bring along what they need', async ({ page }) => {
+  await page.getByRole('link', { name: 'New sandbox' }).click()
+  await page.getByRole('checkbox', { name: /Maven/ }).check()
+  const java = page.getByRole('checkbox', { name: /^Java/ })
+  await expect(java).toBeChecked()
+  await expect(java).toBeDisabled()
+  await page.getByRole('checkbox', { name: /Maven/ }).uncheck()
+  await expect(java).not.toBeChecked()
+})
+
+test('save a template, prebuild it, launch from it and delete it', async ({ page }) => {
+  await page.getByRole('link', { name: 'New sandbox' }).click()
+  await page.getByRole('checkbox', { name: /^Go / }).check()
+  await page.getByText('Create new', { exact: true }).click()
+  await page.getByRole('button', { name: 'Save as template' }).click()
+  await page.getByLabel('Template name').fill('Gopher')
+  await page.getByRole('button', { name: 'Save template' }).click()
+  await expect(page.getByText('Saved as the template Gopher.')).toBeVisible()
+  await page.getByRole('link', { name: 'Templates' }).click()
+  const row = page.getByRole('listitem').filter({ hasText: 'Gopher' })
+  await row.getByRole('button', { name: 'Prebuild' }).click()
+  await expect(page.getByRole('heading', { name: 'Gopher is prebuilt' })).toBeVisible()
+  await page.getByRole('link', { name: 'Back to templates' }).click()
+  await expect(row).toContainText('launches skip the installation')
+  await shot(page, '06-templates')
+  await row.getByRole('link', { name: 'Use' }).click()
+  await page.getByLabel('Repository name').fill('gopher-app')
+  await page.getByLabel('Repository name').blur()
+  await page.getByRole('button', { name: 'Launch' }).click()
+  await expect(page.getByRole('heading', { name: 'gopher-app is ready' })).toBeVisible()
+  await expect(page.getByText('Install Go 1.27')).toBeVisible()
+  await page.getByRole('link', { name: 'Templates' }).click()
+  await row.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete template' }).click()
+  await expect(row).toHaveCount(0)
+})
+
+test('deleting checks for unpushed work first', async ({ page }) => {
+  const row = page.getByRole('row').filter({ hasText: 'webshop' })
+  await row.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('✓ Everything is committed and pushed.')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  await page.route('**/work', (r) =>
+    r.fulfill({ json: { repos: [{ path: '.', branch: 'main', remote: true, uncommitted: 2, unpushed: 1, stashes: 0 }], looseFiles: 0 } }),
+  )
+  await row.getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByText('2 uncommitted files, 1 unpushed commit')).toBeVisible()
+  await shot(page, '07-delete')
+  await page.getByRole('button', { name: 'Delete anyway' }).click()
+  await expect(row).toHaveCount(0)
+})
+
+test('stop and start', async ({ page }) => {
+  const row = page.getByRole('row').filter({ hasText: 'gopher-app' })
+  await row.getByRole('button', { name: 'Stop' }).click()
+  await page.getByRole('button', { name: 'Stop sandbox' }).click()
+  await expect(row).toContainText('Paused')
+  await row.getByRole('button', { name: 'Start' }).click()
+  await expect(row).toContainText('running')
+})
+
+test('settings', async ({ page }) => {
+  await page.getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByText('Signed in as octo')).toBeVisible()
+  await expect(page.getByPlaceholder('583231+octo@users.noreply.github.com')).toBeVisible()
+  await page.getByLabel('Email').fill('nonsense')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('alert')).toContainText('not a valid email')
+  await page.getByLabel('Email').fill('me@example.com')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved. New sandboxes use this.')).toBeVisible()
+  await shot(page, '08-settings')
+})
+
+test('fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  for (const path of ['/', '/new?template=web-app', '/templates', '/settings']) {
+    await page.goto(path)
+    await page.waitForTimeout(300)
+    const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    expect(extra, `${path} must not scroll sideways`).toBeLessThanOrEqual(0)
+    await shot(page, 'phone' + path.replace(/\W+/g, '-'))
+  }
+})
