@@ -588,6 +588,9 @@ func (s *Server) sandboxes(r *http.Request) (any, error) {
 		if !b.ExpiresAt.IsZero() {
 			v.Expires = &b.ExpiresAt
 		}
+		if !m.Deadline.IsZero() {
+			v.Expires = &m.Deadline
+		}
 		v.Attach = `sbx --cloud attach --detach-keys "` + m.DetachKeys + `" ` + b.Name
 		out[i] = v
 	}
@@ -636,7 +639,30 @@ func (s *Server) extend(r *http.Request, id string) (any, error) {
 		return nil, bad("Extend by between one minute and 24 hours.")
 	}
 	s.Watch.Touch(id)
-	return nil, s.Sbx.Extend(r.Context(), id, time.Duration(in.Minutes)*time.Minute)
+	extra := time.Duration(in.Minutes) * time.Minute
+	known, err := s.Store.Memories()
+	if err != nil {
+		return nil, err
+	}
+	deadline := known[id].Deadline
+	if deadline.IsZero() {
+		return nil, s.Sbx.Extend(r.Context(), id, extra)
+	}
+	// Docker often has more time left than the app, and refuses to go beyond a
+	// limit. It only needs to know if its own deadline would come first.
+	deadline = deadline.Add(extra)
+	all, err := s.Sbx.List(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	for _, b := range all {
+		if short := deadline.Sub(b.ExpiresAt); b.ID == id && !b.ExpiresAt.IsZero() && short > 0 {
+			if err := s.Sbx.Extend(r.Context(), id, short.Truncate(time.Second)+time.Second); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return nil, s.Store.SetDeadline(id, deadline)
 }
 
 func (s *Server) remove(r *http.Request, id string) (any, error) {

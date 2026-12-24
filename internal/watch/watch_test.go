@@ -16,8 +16,9 @@ import (
 // simulated.
 type scene struct {
 	*testing.T
-	w   *Watcher
-	box *fake.Box
+	w     *Watcher
+	box   *fake.Box
+	world *fake.World
 }
 
 func (s *scene) pass(d time.Duration) {
@@ -112,21 +113,93 @@ func TestIdleSandboxesAreStopped(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				world := fake.New()
-				box := &fake.Box{ID: "sbx_1", Name: "box", Status: "running", ClaudeAt: time.Now(),
-					Activity: script.Activity{Claude: script.ClaudeDone, Typed: -1}}
-				world.Boxes = []*fake.Box{box}
-				st, err := store.Open(t.TempDir())
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := st.Remember("sbx_1", &store.Memory{IdleStop: tt.idleStop}); err != nil {
-					t.Fatal(err)
-				}
-				w := &Watcher{Sbx: &sbx.Client{Run: world}, Store: st, Log: logs.Discard, Launching: func(string) bool { return false }}
-				tt.play(&scene{t, w, box})
-			})
+			synctest.Test(t, func(t *testing.T) { tt.play(newScene(t, store.Memory{IdleStop: tt.idleStop}, 0)) })
 		})
+	}
+}
+
+// newScene makes a sandbox with a time limit, or without one if it is zero.
+func newScene(t *testing.T, m store.Memory, ttl time.Duration) *scene {
+	t.Helper()
+	world := fake.New()
+	box := &fake.Box{ID: "sbx_1", Name: "box", Status: "running", ClaudeAt: time.Now(), TTL: ttl,
+		Activity: script.Activity{Claude: script.ClaudeDone, Typed: -1}}
+	if ttl > 0 {
+		end := time.Now().Add(ttl)
+		box.ExpiresAt, m.Deadline = &end, end
+	}
+	world.Boxes = []*fake.Box{box}
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Remember("sbx_1", &m); err != nil {
+		t.Fatal(err)
+	}
+	w := &Watcher{Sbx: &sbx.Client{Run: world}, Store: st, Log: logs.Discard, Launching: func(string) bool { return false }}
+	return &scene{t, w, box, world}
+}
+
+// Docker starts its countdown over at every look, so it alone would never end.
+func TestTheTimeLimitHoldsWhileTheAppIsLooking(t *testing.T) {
+	const hour, minute = time.Hour, time.Minute
+	never := store.Memory{IdleStop: "never", OnTimeout: "stop"}
+	for name, play := range map[string]func(*testing.T){
+		"stop": func(t *testing.T) {
+			s := newScene(t, never, 2*hour)
+			s.box.Activity.Claude = script.ClaudeWorking
+			s.pass(119 * minute)
+			s.is("running")
+			if left := time.Until(*s.box.ExpiresAt); left < 110*minute {
+				t.Fatalf("the fake must renew like Docker does, but has %v left", left)
+			}
+			s.pass(2 * minute)
+			s.is("stopped")
+			if s.w.Get("sbx_1").WasIdle {
+				t.Error("it was not idle")
+			}
+			// Started again, it gets the time Docker gives it.
+			end := time.Now().Add(2 * hour)
+			s.box.Status, s.box.ExpiresAt = "running", &end
+			s.pass(119 * minute)
+			s.is("running")
+			s.pass(2 * minute)
+			s.is("stopped")
+		},
+		"delete": func(t *testing.T) {
+			s := newScene(t, store.Memory{IdleStop: "never", OnTimeout: "delete"}, hour)
+			s.pass(59 * minute)
+			if len(s.world.Boxes) != 1 {
+				t.Fatal("deleted too early")
+			}
+			s.pass(2 * minute)
+			if len(s.world.Boxes) != 0 {
+				t.Fatal("it must be deleted")
+			}
+			if all, err := s.w.Store.Memories(); err != nil || len(all) != 0 {
+				t.Errorf("it must be forgotten: %v %v", all, err)
+			}
+		},
+		"an old answer after a start is not used": func(t *testing.T) {
+			s := newScene(t, never, hour)
+			s.box.Status = "stopped"
+			s.pass(3 * hour)
+			s.box.Status, s.box.TTL = "running", 0
+			s.pass(10 * minute)
+			s.is("running")
+		},
+		"used while the app was closed": func(t *testing.T) {
+			s := newScene(t, never, hour)
+			s.pass(30 * minute)
+			time.Sleep(40 * minute)
+			end := time.Now().Add(50 * minute)
+			s.box.ExpiresAt, s.box.TTL = &end, 0
+			s.pass(49 * minute)
+			s.is("running")
+			s.pass(2 * minute)
+			s.is("stopped")
+		},
+	} {
+		t.Run(name, func(t *testing.T) { synctest.Test(t, play) })
 	}
 }

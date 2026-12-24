@@ -29,7 +29,9 @@ type Box struct {
 	MemoryMiB int        `json:"memory_mib"`
 	CreatedAt time.Time  `json:"created_at"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	Ports     []int      `json:"ports,omitempty"`
+	// TTL is the full time limit. Like Docker, exec starts it over.
+	TTL   time.Duration `json:"ttl"`
+	Ports []int         `json:"ports,omitempty"`
 	// StoppedAt is when a sandbox that is stopping gets there.
 	StoppedAt time.Time `json:"stoppedAt"`
 	// Activity is what the watcher finds. ClaudeAt is when its state began.
@@ -268,7 +270,7 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			Activity: script.Activity{Claude: script.ClaudeReady, Typed: -1}, ClaudeAt: time.Now()}
 		if d, err := time.ParseDuration(flag("--ttl")); err == nil {
 			t := b.CreatedAt.Add(d)
-			b.ExpiresAt = &t
+			b.ExpiresAt, b.TTL = &t, d
 		}
 		if f := flag("--env-file"); f != "" {
 			data, err := os.ReadFile(f)
@@ -295,6 +297,9 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			return fail("sandbox '%s' is stopping; retry once it stops", b.ID)
 		}
 		b.Status = "running"
+		if t := time.Now().UTC().Add(b.TTL); b.ExpiresAt != nil && t.After(*b.ExpiresAt) {
+			b.ExpiresAt = &t
+		}
 		if stdin == script.Probe {
 			a := b.Activity
 			a.Age = int(time.Since(b.ClaudeAt).Seconds())

@@ -44,12 +44,29 @@ func TestHooksTellTheProbeWhatClaudeIsDoing(t *testing.T) {
 			t.Fatal(err)
 		}
 		cmd := parsed[0].Hooks[0].Command
-		if out, err := bash(t, home, cmd); err != nil || out != "" {
+		if out, err := bash(t, home, `"$HOME/.config/sandbox-studio/claude-state" working; `+cmd); err != nil || out != "" {
 			t.Fatalf("%s: %v %q", event, err, out)
 		}
 		if a := probe(t, home); !strings.HasSuffix(cmd, " "+a.Claude) || a.Age > 5 {
 			t.Errorf("%s: %q gave %+v", event, cmd, a)
 		}
+	}
+}
+
+func TestASessionWithoutATaskLeavesClaudeReady(t *testing.T) {
+	home := t.TempDir()
+	conf := filepath.Join(home, ".config", "sandbox-studio")
+	if err := os.MkdirAll(conf, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(conf, "claude-state"), []byte(stateScript), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := bash(t, home, `s="$HOME/.config/sandbox-studio/claude-state"; "$s" ready; "$s" ended`); err != nil {
+		t.Fatal(err, out)
+	}
+	if a := probe(t, home); a.Claude != ClaudeReady {
+		t.Errorf("got %+v", a)
 	}
 }
 
