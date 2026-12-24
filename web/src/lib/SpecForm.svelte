@@ -107,9 +107,9 @@
     {/if}
     <label class="check"><input type="checkbox" bind:checked={spec.repo.public} /><span>Public <span class="hint">Anyone can see it. Leave this off for a private repository.</span></span></label>
     <label class="field">
-      <span>Starter CLAUDE.md</span>
-      <textarea class="code" rows="6" bind:value={spec.repo.claudeMd}></textarea>
-      <span class="hint">Committed to the new repository with a README and a .gitignore that fits your packages. Leave empty to skip it.</span>
+      <span>Starter AGENTS.md</span>
+      <textarea class="code" rows="6" bind:value={spec.repo.agentsMd}></textarea>
+      <span class="hint">Instructions for Claude and other coding agents. Committed to the new repository with a README and a .gitignore that fits your packages. Leave empty to skip it.</span>
     </label>
   {/if}
 </section>

@@ -3,6 +3,8 @@ package spec
 import (
 	"errors"
 	"testing"
+
+	"github.com/goccy/go-yaml"
 )
 
 func TestValidate(t *testing.T) {
@@ -52,6 +54,22 @@ func TestDetachBytes(t *testing.T) {
 		}
 		if got := string(DetachBytes(keys)); got != want {
 			t.Errorf("%s: got %q, want %q", keys, got, want)
+		}
+	}
+}
+
+func TestTemplatesFromVersion010KeepTheirInstructions(t *testing.T) {
+	for source, want := range map[string]string{
+		"repo:\n  mode: new\n  claudeMd: old\n":                  "old",
+		"repo:\n  mode: new\n  agentsMd: new\n":                  "new",
+		"repo:\n  mode: new\n  agentsMd: new\n  claudeMd: old\n": "new",
+	} {
+		s := Default()
+		if err := yaml.Unmarshal([]byte(source), &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.Repo.AgentsMD != want || s.Repo.Mode != RepoNew {
+			t.Errorf("%q gave %+v", source, s.Repo)
 		}
 	}
 }

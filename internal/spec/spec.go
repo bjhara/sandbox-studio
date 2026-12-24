@@ -48,8 +48,27 @@ type Repo struct {
 	Branch      string `json:"branch" yaml:"-"`
 	Description string `json:"description" yaml:"-"`
 	Public      bool   `json:"public" yaml:"public,omitempty"`
-	// ClaudeMD is written to a newly created repository.
-	ClaudeMD string `json:"claudeMd" yaml:"claudeMd,omitempty"`
+	// AgentsMD is written to AGENTS.md in a newly created repository.
+	AgentsMD string `json:"agentsMd" yaml:"agentsMd,omitempty"`
+}
+
+// UnmarshalYAML also accepts claudeMd, the name used in templates saved by
+// version 0.1.0.
+func (r *Repo) UnmarshalYAML(decode func(any) error) error {
+	type plain Repo
+	var old struct {
+		ClaudeMD string `yaml:"claudeMd"`
+	}
+	if err := decode((*plain)(r)); err != nil {
+		return err
+	}
+	if err := decode(&old); err != nil {
+		return err
+	}
+	if r.AgentsMD == "" {
+		r.AgentsMD = old.ClaudeMD
+	}
+	return nil
 }
 
 // Permission modes for Claude Code.

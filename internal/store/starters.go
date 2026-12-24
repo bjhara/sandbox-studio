@@ -13,7 +13,7 @@ func Starters() []Template {
 	make := func(name, description, size string, packages ...string) Template {
 		s := spec.Default()
 		s.Size = size
-		s.Repo.ClaudeMD = flowRules
+		s.Repo.AgentsMD = flowRules
 		for _, id := range packages {
 			s.Packages = append(s.Packages, spec.Package{ID: id})
 		}
