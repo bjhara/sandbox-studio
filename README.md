@@ -42,7 +42,7 @@ You need Windows 11 on an Intel or AMD processor.
 
 ## Signed commits
 
-The app makes its own SSH key the first time it starts. It can only sign. It gives no access to your repositories, but it is copied into each sandbox that signs commits, so a program there could sign as you.
+The app makes its own SSH key, 3072-bit RSA, the first time it needs one. If there already is a key, it is kept, whatever its type. The key can only sign. It gives no access to your repositories, but it is copied into each sandbox that signs commits, so a program there could sign as you.
 
 Adding it to GitHub needs a permission that `gh` does not ask for by default. The button takes you through it. By hand:
 
