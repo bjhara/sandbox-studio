@@ -15,7 +15,15 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/bjhara/sandbox-studio/internal/gh"
+	"github.com/bjhara/sandbox-studio/internal/launch"
+	"github.com/bjhara/sandbox-studio/internal/run"
+	"github.com/bjhara/sandbox-studio/internal/sbx"
+	"github.com/bjhara/sandbox-studio/internal/script"
 	"github.com/bjhara/sandbox-studio/internal/server"
+	"github.com/bjhara/sandbox-studio/internal/spec"
+	"github.com/bjhara/sandbox-studio/internal/store"
+	"github.com/bjhara/sandbox-studio/internal/term"
 	"github.com/bjhara/sandbox-studio/web"
 )
 
@@ -25,35 +33,74 @@ func main() {
 	port := flag.Int("port", 7391, "port to listen on")
 	noBrowser := flag.Bool("no-browser", false, "do not open the browser")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	dir := flag.String("data", "", "folder for settings and templates (default: your configuration folder)")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println("sandbox-studio", version)
 		return
 	}
-	if err := serve(*port, !*noBrowser); err != nil {
+	if *dir == "" {
+		d, err := store.DefaultDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "sandbox-studio:", err)
+			os.Exit(1)
+		}
+		*dir = d
+	}
+	if err := serve(*port, *dir, !*noBrowser); err != nil {
 		fmt.Fprintln(os.Stderr, "sandbox-studio:", err)
 		os.Exit(1)
 	}
 }
 
-func serve(port int, open bool) error {
-	token := "dev"
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+func serve(port int, dir string, open bool) error {
+	data, err := store.Open(dir)
 	if err != nil {
 		return err
 	}
-	link := fmt.Sprintf("http://%s/?token=%s", ln.Addr(), token)
-	srv := &http.Server{
-		Handler:           server.Guard(token, http.FileServerFS(web.Files())),
-		ReadHeaderTimeout: 10 * time.Second,
+	token, err := data.Token()
+	if err != nil {
+		return err
 	}
+	link := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", port, token)
+
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		if alreadyRunning(port, token) {
+			fmt.Println("Sandbox Studio is already running:", link)
+			if open {
+				openBrowser(link)
+			}
+			return nil
+		}
+		return fmt.Errorf("port %d is taken by another program; choose one with --port: %w", port, err)
+	}
+
+	cloud := &sbx.Client{Run: run.OS{}}
+	github := &gh.Client{Run: run.OS{}}
+	engine := &launch.Engine{Sbx: cloud, GH: github, Store: data, Run: run.OS{}}
+	engine.Prompt = func(ctx context.Context, id, detachKeys, prompt string) error {
+		name, args := cloud.Command("run", "--detach-keys", detachKeys, id, "--", prompt)
+		started := func(ctx context.Context) bool {
+			_, err := cloud.Script(ctx, id, script.PromptStarted, nil)
+			return err == nil
+		}
+		return term.Until(ctx, started, spec.DetachBytes(detachKeys), name, args...)
+	}
+	app := &server.Server{Sbx: cloud, GH: github, Store: data, Engine: engine, Files: web.Files(), Version: version}
+
+	srv := &http.Server{Handler: server.Guard(token, app.Handler()), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	go func() {
 		<-ctx.Done()
+		if engine.Busy() {
+			fmt.Println("A launch was still running. Its sandbox may exist but be unfinished.")
+		}
 		_ = srv.Close()
 	}()
-	fmt.Println("Sandbox Studio is running:", link)
+
+	fmt.Printf("Sandbox Studio is running. Keep this window open.\n\n  %s\n\nPress Ctrl+C to quit.\n", link)
 	if open {
 		openBrowser(link)
 	}
@@ -61,6 +108,18 @@ func serve(port int, open bool) error {
 		return err
 	}
 	return nil
+}
+
+// alreadyRunning reports whether the program on the port is this app with the
+// same data folder.
+func alreadyRunning(port int, token string) bool {
+	client := http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, err := client.Get(fmt.Sprintf("http://127.0.0.1:%d/?token=%s", port, token))
+	if err != nil {
+		return false
+	}
+	_ = res.Body.Close()
+	return res.StatusCode == http.StatusSeeOther && len(res.Cookies()) == 1 && res.Cookies()[0].Value == token
 }
 
 func openBrowser(link string) {
