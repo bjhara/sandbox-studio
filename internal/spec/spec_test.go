@@ -24,6 +24,7 @@ func TestValidate(t *testing.T) {
 		"size":              {"size", func(s *Spec) { s.Size = "huge" }},
 		"short ttl":         {"ttl", func(s *Spec) { s.TTL = "1m" }},
 		"nonsense ttl":      {"ttl", func(s *Spec) { s.TTL = "soon" }},
+		"idle":              {"idleStop", func(s *Spec) { s.IdleStop = "1m" }},
 		"delete, no end":    {"onTimeout", func(s *Spec) { s.TTL, s.OnTimeout = "none", "delete" }},
 		"detach":            {"detachKeys", func(s *Spec) { s.DetachKeys = "ctrl-x, ctrl-d" }},
 		"repo":              {"repo", func(s *Spec) { s.Repo = Repo{Mode: RepoExisting, FullName: "noslash"} }},
@@ -70,6 +71,18 @@ func TestTemplatesFromVersion010KeepTheirInstructions(t *testing.T) {
 		}
 		if s.Repo.AgentsMD != want || s.Repo.Mode != RepoNew {
 			t.Errorf("%q gave %+v", source, s.Repo)
+		}
+	}
+}
+
+func TestOldTemplatesGetTheDefaultIdleStop(t *testing.T) {
+	for source, want := range map[string]string{"size: small\n": "1h", "size: small\nidleStop: never\n": Never} {
+		var s Spec
+		if err := yaml.Unmarshal([]byte(source), &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.IdleStop != want || s.Size != "small" {
+			t.Errorf("%q gave %+v", source, s)
 		}
 	}
 }

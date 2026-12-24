@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claudeLabel, needsYou, news } from './activity'
+import { claudeLabel, hourly, idleMinutes, needsYou, news } from './activity'
 import type { Sandbox } from './api'
 
 const box = (id: string, claude: Sandbox['activity']['claude'], claudeSince = '1') =>
@@ -10,6 +10,21 @@ describe('activity', () => {
     expect(claudeLabel(box('a', ''))).toBe('')
     expect(claudeLabel(box('a', 'waiting'))).toBe('Claude needs an answer')
     expect(needsYou(box('a', 'done'))).toBe(false)
+  })
+  it('warns in time before an idle sandbox stops', () => {
+    const at = (stopsAt: string | null, status = 'running') =>
+      idleMinutes({ status, activity: { stopsAt } } as Sandbox, Date.parse('2026-12-24T12:00:00Z'))
+    expect(at('2026-12-24T12:10:30Z')).toBe(11)
+    expect(at('2026-12-24T11:59:00Z')).toBe(0)
+    expect(at('2026-12-24T12:45:00Z')).toBeNull()
+    expect(at(null)).toBeNull()
+    expect(at('2026-12-24T12:10:30Z', 'stopping')).toBeNull()
+  })
+  it('counts only what costs money', () => {
+    const cost = (b: Partial<Sandbox>) => hourly({ cpus: 2, status: 'running', size: '', ...b } as Sandbox, 0.07)
+    expect(cost({})).toBeCloseTo(0.14)
+    expect(cost({ status: 'stopped' })).toBe(0)
+    expect(cost({ size: 'included' })).toBe(0)
   })
   it('reports changes once', () => {
     expect(news([box('a', 'working')], [box('a', 'done')])).toHaveLength(1)

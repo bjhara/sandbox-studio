@@ -106,6 +106,9 @@ func (s *Server) terminal(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if kind == websocket.MessageBinary {
+				if id := q.Get("id"); id != "" {
+					s.Watch.Touch(id)
+				}
 				if _, err := session.Write(data); err != nil {
 					return
 				}

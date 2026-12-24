@@ -96,6 +96,7 @@ func (s *Server) Handler() http.Handler {
 	on("POST /api/sandboxes/{id}/start", s.box(s.startBox))
 	on("POST /api/sandboxes/{id}/stop", s.box(func(r *http.Request, id string) (any, error) { return nil, s.Sbx.Stop(r.Context(), id) }))
 	on("POST /api/sandboxes/{id}/extend", s.box(s.extend))
+	on("POST /api/sandboxes/{id}/keep", s.box(func(_ *http.Request, id string) (any, error) { s.Watch.Touch(id); return nil, nil }))
 	on("DELETE /api/sandboxes/{id}", s.box(s.remove))
 	on("GET /api/sandboxes/{id}/work", s.box(s.work))
 	on("GET /api/sandboxes/{id}/ports", s.box(func(r *http.Request, id string) (any, error) { return s.Sbx.Ports(r.Context(), id) }))
@@ -184,6 +185,7 @@ func (s *Server) meta(*http.Request) (any, error) {
 	return map[string]any{
 		"version": s.Version, "sizes": spec.Sizes, "packages": catalog.All,
 		"defaults": spec.Default(), "folder": s.Store.Dir(), "workspace": script.Workspace,
+		"pricePerCpuHour": spec.PricePerCPUHour,
 	}, nil
 }
 
@@ -524,9 +526,7 @@ func (s *Server) sandboxes(r *http.Request) (any, error) {
 			m.DetachKeys = spec.Default().DetachKeys
 		}
 		v := boxView{Sandbox: b, Memory: m, SSH: "ssh " + b.ID + "@sbx_cloud"}
-		if b.Status == "running" {
-			v.Activity = s.Watch.Get(b.ID)
-		}
+		v.Activity = s.Watch.Get(b.ID)
 		if !b.ExpiresAt.IsZero() {
 			v.Expires = &b.ExpiresAt
 		}
@@ -552,6 +552,7 @@ func (s *Server) box(h func(*http.Request, string) (any, error)) handler {
 func (s *Server) startBox(r *http.Request, id string) (any, error) {
 	// Any command wakes a stopped sandbox; this one also revives databases. A
 	// sandbox that is still on its way down has to get there first.
+	s.Watch.Touch(id)
 	deadline := time.Now().Add(3 * time.Minute)
 	for {
 		_, err := s.Sbx.Script(r.Context(), id, script.StartServices, nil)
@@ -576,6 +577,7 @@ func (s *Server) extend(r *http.Request, id string) (any, error) {
 	if in.Minutes < 1 || in.Minutes > 24*60 {
 		return nil, bad("Extend by between one minute and 24 hours.")
 	}
+	s.Watch.Touch(id)
 	return nil, s.Sbx.Extend(r.Context(), id, time.Duration(in.Minutes)*time.Minute)
 }
 

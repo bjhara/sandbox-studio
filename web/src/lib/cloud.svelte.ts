@@ -1,5 +1,5 @@
 import { claudeLabel, news } from './activity'
-import { get, message, type Sandbox } from './api'
+import { get, message, post, type Sandbox } from './api'
 import { changing } from './format'
 import { go, poll, route } from './state.svelte'
 
@@ -16,6 +16,12 @@ export async function loadBoxes() {
   } catch (e) {
     cloud.error = message(e)
   }
+}
+
+/** Counts as use, so an idle sandbox runs for another full period. */
+export async function keep(id: string) {
+  await post(`/sandboxes/${id}/keep`).catch((e) => (cloud.error = message(e)))
+  await loadBoxes()
 }
 
 /** Keeps the list fresh, also in the background when notifications are on. */

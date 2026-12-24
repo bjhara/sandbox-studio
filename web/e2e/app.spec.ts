@@ -26,6 +26,9 @@ test('launch from a template with an existing repository', async ({ page }) => {
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('webshop')
   await page.getByLabel('Branch').selectOption('feature/cart')
   await page.getByLabel('Node.js version').selectOption('24')
+  await expect(page.getByText('Costs at most $1.12.')).toBeVisible()
+  await page.getByLabel('Stop when idle').selectOption('2h')
+  await expect(page.getByText('After 2 h', { exact: true })).toBeVisible()
   await shot(page, '02-new')
   await page.getByRole('button', { name: 'Launch' }).click()
   await expect(page.getByRole('heading', { name: 'Launching webshop' })).toBeVisible()
@@ -88,6 +91,29 @@ test('the page says when Claude needs an answer', async ({ page, context }) => {
   await expect(other.getByText('Claude needs an answer')).toBeVisible({ timeout: 12_000 })
   await shot(page, '05b-waiting')
   await other.close()
+})
+
+test('an idle sandbox can be kept running', async ({ page }) => {
+  let kept = false
+  await page.route('**/api/sandboxes/*/keep', async (r) => {
+    kept = true
+    await r.continue()
+  })
+  await page.route('**/api/sandboxes', async (r) => {
+    const response = await r.fetch()
+    const boxes = await response.json()
+    if (!kept) boxes[0].activity.stopsAt = new Date(Date.now() + 9.5 * 60_000).toISOString()
+    await r.fulfill({ response, json: boxes })
+  })
+  await page.reload()
+  await expect(page.getByText('$0.14 per hour right now')).toBeVisible()
+  await expect(page.getByText('Idle, stops in 10 min')).toBeVisible()
+  await shot(page, '05c-idle')
+  await page.getByRole('link', { name: 'webshop', exact: true }).click()
+  await expect(page.getByText('the sandbox stops in 10 min')).toBeVisible()
+  await shot(page, '05d-idle')
+  await page.getByRole('button', { name: 'Keep running' }).click()
+  await expect(page.getByText('the sandbox stops in')).toBeHidden()
 })
 
 test('mistakes are pointed out next to the field', async ({ page }) => {

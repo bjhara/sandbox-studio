@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { claudeLabel, needsYou } from '../lib/activity'
+  import { claudeLabel, idleMinutes, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
   import { api, get, message, type Port } from '../lib/api'
-  import { cloud, loadBoxes } from '../lib/cloud.svelte'
+  import { cloud, keep, loadBoxes } from '../lib/cloud.svelte'
   import Copy from '../lib/Copy.svelte'
   import Dialog from '../lib/Dialog.svelte'
   import { duration, keyLabel } from '../lib/format'
@@ -58,6 +58,7 @@
     if (tab === n) tab = 0
   }
   const editor = $derived(`vscode://vscode-remote/ssh-remote+${id}@sbx_cloud${app.meta?.workspace ?? ''}`)
+  const idle = $derived(box ? idleMinutes(box, now) : null)
   const left = $derived(box?.expires ? Date.parse(box.expires) - now : null)
 </script>
 
@@ -78,6 +79,12 @@
     <Actions {box} onchange={loadBoxes} ondeleted={() => go('/')} />
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if idle !== null}
+    <div class="notice row between">
+      <span>Nothing is happening here, so the sandbox stops in {idle} min. Files are kept.</span>
+      <button class="small" onclick={() => keep(id)}>Keep running</button>
+    </div>
+  {/if}
 
   <div class="layout">
     <div class="work">
@@ -98,7 +105,7 @@
         </div>
       {:else}
         <div class="empty panel">
-          <p>{box.status === 'stopped' ? 'This sandbox is stopped. Start it to continue where you left off.' : `The sandbox is ${box.status}…`}</p>
+          <p>{box.status === 'stopped' ? `This sandbox ${box.activity.wasIdle ? 'was stopped because it was idle' : 'is stopped'}. Start it to continue where you left off.` : `The sandbox is ${box.status}…`}</p>
         </div>
       {/if}
     </div>

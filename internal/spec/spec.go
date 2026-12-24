@@ -13,10 +13,13 @@ import (
 // Spec is everything the user can choose about a sandbox. Templates store the
 // same structure, minus the name and the repository.
 type Spec struct {
-	Name       string    `json:"name" yaml:"name,omitempty"`
-	Size       string    `json:"size" yaml:"size"`
-	TTL        string    `json:"ttl" yaml:"ttl"`
-	OnTimeout  string    `json:"onTimeout" yaml:"onTimeout"`
+	Name      string `json:"name" yaml:"name,omitempty"`
+	Size      string `json:"size" yaml:"size"`
+	TTL       string `json:"ttl" yaml:"ttl"`
+	OnTimeout string `json:"onTimeout" yaml:"onTimeout"`
+	// IdleStop is how long nothing may happen before the app stops the sandbox,
+	// or "never".
+	IdleStop   string    `json:"idleStop" yaml:"idleStop"`
 	DetachKeys string    `json:"detachKeys" yaml:"detachKeys"`
 	Packages   []Package `json:"packages" yaml:"packages"`
 	Repo       Repo      `json:"repo" yaml:"repo"`
@@ -26,6 +29,21 @@ type Spec struct {
 	Setup      string    `json:"setup" yaml:"setup,omitempty"`
 	Network    Network   `json:"network" yaml:"network,omitempty"`
 }
+
+// UnmarshalYAML gives templates saved before IdleStop existed the default.
+func (s *Spec) UnmarshalYAML(decode func(any) error) error {
+	type plain Spec
+	if err := decode((*plain)(s)); err != nil {
+		return err
+	}
+	if s.IdleStop == "" {
+		s.IdleStop = Default().IdleStop
+	}
+	return nil
+}
+
+// Never is the IdleStop of a sandbox that is left alone.
+const Never = "never"
 
 // Package selects one entry of the catalogue at a version.
 type Package struct {
@@ -111,6 +129,10 @@ type Size struct {
 	Note     string `json:"note"`
 }
 
+// PricePerCPUHour is what Docker charges in US dollars for each hour a sandbox
+// runs. See https://www.docker.com/pricing, last checked in December 2026.
+const PricePerCPUHour = 0.07
+
 // Sizes lists the shapes from smallest to largest. "included" comes with the
 // sbx + plan only.
 var Sizes = []Size{
@@ -128,6 +150,7 @@ func Default() Spec {
 		Size:       "small",
 		TTL:        "4h",
 		OnTimeout:  "stop",
+		IdleStop:   "1h",
 		DetachKeys: "ctrl-x,ctrl-d",
 		Packages:   []Package{},
 		Repo:       Repo{Mode: RepoNone},
@@ -210,6 +233,11 @@ func (s Spec) problems() Problems {
 	case "stop", "delete":
 	default:
 		p["onTimeout"] = "Choose stop or delete"
+	}
+	if s.IdleStop != Never {
+		if d, err := time.ParseDuration(s.IdleStop); err != nil || d < 10*time.Minute {
+			p["idleStop"] = "Use at least 10 minutes, such as 1h, or never"
+		}
 	}
 	if s.TTL == "none" && s.OnTimeout == "delete" {
 		p["onTimeout"] = "A sandbox without a deadline cannot be deleted by one"

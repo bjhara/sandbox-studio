@@ -64,6 +64,14 @@ The list shows if Claude is working, done or needs an answer, and the browser ta
 
 This works for sandboxes made with version 0.2 or later. The app looks into running sandboxes every 15 seconds, and never into stopped ones.
 
+## Cost
+
+Docker charges $0.07 per CPU and hour while a sandbox runs, also when nothing happens in it, and nothing for running it while it is stopped. The app shows this price for each size and for what is running now. It was last checked in December 2026, so see [Docker's price list](https://www.docker.com/pricing) for what applies to you.
+
+A sandbox that is idle for an hour is stopped. You can choose another time, or never, for each sandbox and template. It is idle when Claude is not working, nobody is typing in a terminal, no editor is connected and the machine has little to do. A web server that you only look at in the browser does not count as use. The page warns 20 minutes ahead and has a button to keep it running.
+
+This only works while Sandbox Studio is running on your computer. Otherwise the sandbox runs until its time is up. Sandboxes made with version 0.1 are never stopped for being idle.
+
 ## Prebuilt templates
 
 **Prebuild** on the Templates page installs a template's packages in a temporary sandbox and saves the result with Docker. New sandboxes from that template then skip the installation. If you change the template's packages, the image is ignored until you rebuild it.
