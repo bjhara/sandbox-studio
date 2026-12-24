@@ -120,7 +120,7 @@
 - id: playwright
   name: Playwright
   group: Tools
-  description: Browser testing with Chromium
+  description: Chromium and what it needs, for the latest Playwright
   needs: [node]
   run: |
     npx -y playwright@latest install --with-deps chromium
