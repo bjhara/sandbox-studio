@@ -1,0 +1,151 @@
+# Everything the "Packages" section offers.
+#
+# versions  choices in the dropdown; leave out for "latest only"
+# mise      tools installed with mise; {v} is the chosen version
+# apt       Debian packages; {v} is the chosen version
+# libs      Debian packages that the mise tools need before they can start
+# run       bash that runs after mise and apt have finished
+# start     bash that starts a service; must be safe to run twice
+# needs     other packages that are added automatically
+# ignore    lines for the .gitignore of a new repository
+# hosts     extra hosts to allow when the account blocks by default
+- id: python
+  name: Python
+  group: Languages
+  description: With uv for environments and packages
+  versions: ["3.15", "3.14", "3.13", "3.12"]
+  default: "3.14"
+  mise: ["python@{v}", "uv@latest"]
+  ignore: [__pycache__/, "*.py[cod]", .venv/, .pytest_cache/, .ruff_cache/, dist/, "*.egg-info/"]
+  hosts: ["pypi.org:443", "files.pythonhosted.org:443"]
+- id: node
+  name: Node.js
+  group: Languages
+  description: With npm
+  versions: ["26", "25", "24", "22"]
+  default: "26"
+  mise: ["node@{v}"]
+  libs: [libatomic1]
+  ignore: [node_modules/, dist/, coverage/, "*.log"]
+  hosts: ["nodejs.org:443", "registry.npmjs.org:443"]
+- id: java
+  name: Java
+  group: Languages
+  description: Eclipse Temurin JDK
+  versions: ["27", "25", "21", "17"]
+  labels: { "25": "25 LTS", "21": "21 LTS", "17": "17 LTS" }
+  default: "25"
+  mise: ["java@temurin-{v}"]
+  ignore: ["*.class", target/, build/, .gradle/]
+  hosts: ["mise-java.jdx.dev:443", "github.com:443", "release-assets.githubusercontent.com:443", "repo.maven.apache.org:443"]
+- id: rust
+  name: Rust
+  group: Languages
+  description: With cargo, clippy and rustfmt
+  versions: [stable, beta, nightly]
+  default: stable
+  needs: [cpp]
+  run: |
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal \
+      --default-toolchain {v} -c clippy -c rustfmt
+  ignore: [target/]
+  hosts: ["sh.rustup.rs:443", "static.rust-lang.org:443", "index.crates.io:443", "static.crates.io:443", "crates.io:443"]
+- id: go
+  name: Go
+  group: Languages
+  description: The Go toolchain
+  versions: ["1.27", "1.26", "1.25"]
+  default: "1.27"
+  mise: ["go@{v}"]
+  ignore: ["*.test", "*.out", bin/]
+  hosts: ["go.dev:443", "dl.google.com:443", "proxy.golang.org:443", "sum.golang.org:443"]
+
+- id: pnpm
+  name: pnpm
+  group: Build tools
+  description: Fast Node.js package manager
+  needs: [node]
+  mise: ["pnpm@latest"]
+- id: maven
+  name: Maven
+  group: Build tools
+  description: Java builds
+  needs: [java]
+  mise: ["maven@latest"]
+- id: gradle
+  name: Gradle
+  group: Build tools
+  description: Java and Kotlin builds
+  needs: [java]
+  mise: ["gradle@latest"]
+  hosts: ["services.gradle.org:443", "plugins.gradle.org:443"]
+- id: cpp
+  name: C/C++ compiler
+  group: Build tools
+  description: gcc, make and pkg-config
+  apt: [build-essential, pkg-config]
+- id: just
+  name: just
+  group: Build tools
+  description: Simple command runner
+  mise: ["just@latest"]
+
+- id: postgres
+  name: PostgreSQL
+  group: Databases
+  description: Running on port 5432, user postgres, no password
+  versions: ["18", "17", "16"]
+  default: "18"
+  apt: ["postgresql-{v}", "postgresql-client-{v}"]
+  run: |
+    sudo ln -sf /usr/lib/postgresql/{v}/bin/* /usr/local/bin/
+    data="$HOME/.local/share/sandbox-studio/postgres"
+    [ -s "$data/PG_VERSION" ] || { mkdir -p "$data" && initdb -D "$data" -U postgres -A trust -E UTF8 >/dev/null; }
+  start: |
+    data="$HOME/.local/share/sandbox-studio/postgres"
+    pg_ctl -D "$data" status >/dev/null 2>&1 || pg_ctl -D "$data" -o "-k /tmp" -l "$data/server.log" -w start >/dev/null
+- id: redis
+  name: Redis
+  group: Databases
+  description: Running on port 6379
+  apt: [redis-server]
+  start: |
+    redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes --dir "$HOME/.local/share/sandbox-studio" >/dev/null
+- id: sqlite
+  name: SQLite
+  group: Databases
+  description: The sqlite3 command
+  apt: [sqlite3]
+
+- id: playwright
+  name: Playwright
+  group: Tools
+  description: Browser testing with Chromium
+  needs: [node]
+  run: |
+    npx -y playwright@latest install --with-deps chromium
+  hosts: ["cdn.playwright.dev:443", "playwright.download.prss.microsoft.com:443"]
+- id: terraform
+  name: Terraform
+  group: Tools
+  description: Infrastructure as code
+  mise: ["terraform@latest"]
+  ignore: [.terraform/, "*.tfstate", "*.tfstate.*"]
+  hosts: ["releases.hashicorp.com:443", "registry.terraform.io:443"]
+- id: kubectl
+  name: kubectl and Helm
+  group: Tools
+  description: Kubernetes command line tools
+  mise: ["kubectl@latest", "helm@latest"]
+  hosts: ["dl.k8s.io:443", "get.helm.sh:443"]
+- id: awscli
+  name: AWS CLI
+  group: Tools
+  description: Version 2
+  mise: ["awscli@latest"]
+  hosts: ["awscli.amazonaws.com:443"]
+- id: search
+  name: Search tools
+  group: Tools
+  description: ripgrep, fd and jq
+  mise: ["ripgrep@latest", "fd@latest", "jq@latest"]
