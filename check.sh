@@ -25,5 +25,6 @@ if [ "${1:-}" = --build ]; then
   build windows amd64 sandbox-studio.exe
   build windows arm64 sandbox-studio-arm64.exe
   build linux amd64 sandbox-studio-linux
+  build linux arm64 sandbox-studio-linux-arm64 # Raspberry Pi with a 64-bit system
 fi
 echo "All checks passed"

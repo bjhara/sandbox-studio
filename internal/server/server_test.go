@@ -1,0 +1,441 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/bjhara/sandbox-studio/internal/fake"
+	"github.com/bjhara/sandbox-studio/internal/gh"
+	"github.com/bjhara/sandbox-studio/internal/launch"
+	"github.com/bjhara/sandbox-studio/internal/sbx"
+	"github.com/bjhara/sandbox-studio/internal/spec"
+	"github.com/bjhara/sandbox-studio/internal/store"
+)
+
+type rig struct {
+	t       *testing.T
+	world   *fake.World
+	app     *Server
+	url     string
+	prompts []string
+}
+
+func newRig(t *testing.T) *rig {
+	t.Helper()
+	w := fake.New()
+	st, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &rig{t: t, world: w}
+	cloud, hub := &sbx.Client{Run: w}, &gh.Client{Run: w}
+	engine := &launch.Engine{Sbx: cloud, GH: hub, Store: st, Run: w}
+	engine.Prompt = func(_ context.Context, _, _, p string) error { r.prompts = append(r.prompts, p); return nil }
+	r.app = &Server{Sbx: cloud, GH: hub, Store: st, Engine: engine, Version: "test",
+		Files: fstest.MapFS{"index.html": {Data: []byte("<title>start</title>")}, "assets/a.js": {Data: []byte("js")}}}
+	srv := httptest.NewServer(Guard("tok", r.app.Handler()))
+	t.Cleanup(srv.Close)
+	r.url = srv.URL
+	return r
+}
+
+func (r *rig) do(method, path string, body any) (int, map[string]any) {
+	r.t.Helper()
+	code, raw := r.raw(method, path, body)
+	out := map[string]any{}
+	if strings.HasPrefix(raw, "[") {
+		var list []any
+		_ = json.Unmarshal([]byte(raw), &list)
+		out["list"] = list
+	} else if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		r.t.Fatalf("%s %s: %v in %q", method, path, err, raw)
+	}
+	return code, out
+}
+
+func (r *rig) raw(method, path string, body any) (int, string) {
+	r.t.Helper()
+	var in io.Reader
+	switch b := body.(type) {
+	case nil:
+	case string:
+		in = strings.NewReader(b)
+	default:
+		data, _ := json.Marshal(b)
+		in = bytes.NewReader(data)
+	}
+	req, _ := http.NewRequest(method, r.url+path, in)
+	req.AddCookie(&http.Cookie{Name: cookieName, Value: "tok"})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	data, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(data)
+}
+
+func (r *rig) launch(s spec.Spec, template string) *launch.Launch {
+	r.t.Helper()
+	code, out := r.do("POST", "/api/launches", map[string]any{"spec": s, "template": template})
+	if code != 200 {
+		r.t.Fatalf("launch: %d %v", code, out)
+	}
+	return r.wait(out["id"].(string))
+}
+
+func (r *rig) wait(id string) *launch.Launch {
+	r.t.Helper()
+	for range 500 {
+		if l, ok := r.app.Engine.Get(id); ok && l.Status != launch.Running {
+			return l
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	r.t.Fatal("the launch never finished")
+	return nil
+}
+
+func step(l *launch.Launch, id string) *launch.Step {
+	for _, s := range l.Steps {
+		if s.ID == id {
+			return s
+		}
+	}
+	return &launch.Step{}
+}
+
+func request(name string) spec.Spec {
+	s := spec.Default()
+	s.Name = name
+	return s
+}
+
+func TestLaunchWithEverything(t *testing.T) {
+	r := newRig(t)
+	s := request("shop")
+	s.Packages = []spec.Package{{ID: "node", Version: "24"}, {ID: "postgres"}}
+	s.Repo = spec.Repo{Mode: spec.RepoNew, FullName: "fresh", ClaudeMD: "Be nice"}
+	s.Env = []spec.EnvVar{{Key: "SECRET", Value: "hunter2"}}
+	s.Setup = "npm test"
+	s.Claude.FirstPrompt = "Build it"
+	s.DetachKeys = "ctrl-q"
+	l := r.launch(s, "")
+	if l.Status != launch.Done {
+		t.Fatalf("%+v", l)
+	}
+	if l.Repo != "octo/fresh" {
+		t.Errorf("repo %q", l.Repo)
+	}
+	if got := r.world.Env[l.SandboxID]; !slices.Equal(got, []string{"SECRET=hunter2"}) {
+		t.Errorf("env %v", got)
+	}
+	if !slices.Equal(r.prompts, []string{"Build it"}) {
+		t.Errorf("prompts %v", r.prompts)
+	}
+	for _, c := range r.world.Calls {
+		if strings.Contains(c, "hunter2") || strings.Contains(c, "PRIVATE KEY") {
+			t.Errorf("a secret is visible on a command line: %s", c)
+		}
+	}
+	_, out := r.do("GET", "/api/sandboxes", nil)
+	box := out["list"].([]any)[0].(map[string]any)
+	if box["attach"] != `sbx --cloud attach --detach-keys "ctrl-q" shop` || box["repo"] != "octo/fresh" {
+		t.Errorf("%v", box)
+	}
+}
+
+func TestLaunchStopsBeforeSpendingWhenLoginsAreMissing(t *testing.T) {
+	for name, edit := range map[string]func(*fake.World){
+		"Claude": func(w *fake.World) { delete(w.Secrets, "anthropic") },
+		"GitHub": func(w *fake.World) { delete(w.Secrets, "github") },
+		"Docker": func(w *fake.World) { w.SignedOut = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			edit(r.world)
+			s := request("box")
+			s.Repo = spec.Repo{Mode: spec.RepoNew, FullName: "fresh"}
+			l := r.launch(s, "")
+			if l.Status != launch.Failed || !strings.Contains(step(l, "logins").Error, name) {
+				t.Errorf("%s: %q", l.Status, step(l, "logins").Error)
+			}
+			if len(r.world.Boxes) != 0 || len(r.world.Repos) != 2 {
+				t.Error("nothing may be created before the logins are in order")
+			}
+		})
+	}
+}
+
+func TestRetryContinuesWithoutCreatingTwice(t *testing.T) {
+	r := newRig(t)
+	r.world.FailScript = "git clone"
+	s := request("box")
+	s.Repo = spec.Repo{Mode: spec.RepoExisting, FullName: "octo/webshop"}
+	l := r.launch(s, "")
+	if l.Status != launch.Failed || step(l, "repo").Error != "Something failed" {
+		t.Fatalf("%s %+v", l.Status, step(l, "repo"))
+	}
+	r.world.FailScript = ""
+	if code, out := r.do("POST", "/api/launches/"+l.ID+"/retry", nil); code != 200 {
+		t.Fatal(out)
+	}
+	if l = r.wait(l.ID); l.Status != launch.Done || len(r.world.Boxes) != 1 {
+		t.Errorf("%s with %d sandboxes", l.Status, len(r.world.Boxes))
+	}
+}
+
+func TestBrokenPackageLeavesAUsableSandbox(t *testing.T) {
+	r := newRig(t)
+	r.world.FailScript = "job() {"
+	s := request("box")
+	s.Packages = []spec.Package{{ID: "go"}}
+	l := r.launch(s, "")
+	if l.Status != launch.Warning || step(l, "packages").Status != launch.Warning || step(l, "check").Status != launch.Done {
+		t.Errorf("%s %+v", l.Status, step(l, "packages"))
+	}
+}
+
+func TestNameInUse(t *testing.T) {
+	r := newRig(t)
+	r.launch(request("box"), "")
+	if l := r.launch(request("BOX"), ""); l.Status != launch.Failed || !strings.Contains(step(l, "logins").Error, "already have") {
+		t.Errorf("%s", l.Status)
+	}
+}
+
+func TestInvalidRequestNamesTheField(t *testing.T) {
+	r := newRig(t)
+	code, out := r.do("POST", "/api/launches", map[string]any{"spec": request("-"), "template": ""})
+	if code != 422 || out["fields"].(map[string]any)["name"] == nil {
+		t.Errorf("%d %v", code, out)
+	}
+}
+
+func TestRestrictedAccountGetsTheHostsItNeeds(t *testing.T) {
+	r := newRig(t)
+	r.world.NetworkMode = "deny-all"
+	s := request("box")
+	s.Packages = []spec.Package{{ID: "go"}}
+	r.launch(s, "")
+	if !slices.ContainsFunc(r.world.Calls, func(c string) bool { return strings.Contains(c, "--allow-network proxy.golang.org:443") }) {
+		t.Error("package hosts were not allowed")
+	}
+}
+
+func TestPrebuiltTemplate(t *testing.T) {
+	r := newRig(t)
+	_, tpl := r.do("POST", "/api/templates", map[string]any{"name": "My Go", "description": "", "spec": func() spec.Spec {
+		s := spec.Default()
+		s.Packages = []spec.Package{{ID: "go"}}
+		return s
+	}()})
+	id := tpl["id"].(string)
+	if id != "my-go" {
+		t.Errorf("id %q", id)
+	}
+	_, out := r.do("POST", "/api/templates/"+id+"/prebuild", nil)
+	if l := r.wait(out["id"].(string)); l.Status != launch.Done {
+		t.Fatalf("%+v", l)
+	}
+	if len(r.world.Snapshots) != 1 || len(r.world.Boxes) != 0 {
+		t.Fatalf("snapshots %v, boxes %d", r.world.Snapshots, len(r.world.Boxes))
+	}
+	if all := strings.Join(r.world.Scripts, "\n"); strings.Contains(all, "signing_key") {
+		t.Error("a snapshot must never contain the signing key")
+	}
+
+	s := request("fast")
+	s.Packages = []spec.Package{{ID: "go"}}
+	l := r.launch(s, id)
+	uses := func() bool {
+		return slices.ContainsFunc(r.world.Calls, func(c string) bool { return strings.Contains(c, "--template "+r.world.Snapshots[0]) })
+	}
+	if l.Status != launch.Done || !uses() {
+		t.Error("the prebuilt image was not used")
+	}
+
+	// Different packages must not get the old image.
+	r.world.Calls = nil
+	s.Name, s.Packages = "other", []spec.Package{{ID: "go", Version: "1.26"}}
+	if r.launch(s, id); uses() {
+		t.Error("an outdated image was used")
+	}
+
+	// A vanished image falls back to a normal install.
+	r.world.Snapshots = nil
+	s.Name, s.Packages = "again", []spec.Package{{ID: "go"}}
+	if l := r.launch(s, id); l.Status != launch.Done {
+		t.Errorf("no fallback: %s %+v", l.Status, step(l, "create"))
+	}
+	if code, _ := r.do("DELETE", "/api/templates/"+id, nil); code != 200 {
+		t.Error("a template with a vanished image must still be deletable")
+	}
+}
+
+func TestTemplates(t *testing.T) {
+	r := newRig(t)
+	_, out := r.do("GET", "/api/templates", nil)
+	if n := len(out["templates"].([]any)); n != 5 {
+		t.Errorf("%d starters", n)
+	}
+	code, file := r.raw("GET", "/api/templates/web-app/export", nil)
+	if code != 200 || !strings.Contains(file, "name: Web app") {
+		t.Fatalf("%d %s", code, file)
+	}
+	code, copied := r.do("POST", "/api/templates/import", file)
+	if code != 200 || copied["id"] != "web-app-2" {
+		t.Errorf("%d %v", code, copied)
+	}
+	for _, bad := range []string{"", "name: x\nspec: {size: huge}", "name: x\nspec: {packages: [{id: nope}]}", "::::"} {
+		if code, _ := r.do("POST", "/api/templates/import", bad); code != 400 {
+			t.Errorf("%q gave %d", bad, code)
+		}
+	}
+	if code, _ := r.do("DELETE", "/api/templates/..%2F..%2Fsettings", nil); code != 404 {
+		t.Errorf("path tricks gave %d", code)
+	}
+}
+
+func TestChecks(t *testing.T) {
+	r := newRig(t)
+	state := func() map[string]string {
+		_, out := r.do("GET", "/api/checks", nil)
+		m := map[string]string{}
+		for _, c := range out["list"].([]any) {
+			c := c.(map[string]any)
+			m[c["id"].(string)] = c["state"].(string) + "/" + c["fix"].(string)
+		}
+		return m
+	}
+	if s := state(); s["claude"] != "ok/" || s["signing"] != "missing/signing-key" {
+		t.Errorf("%v", s)
+	}
+	r.world.NoSigningScope = true
+	if _, out := r.do("POST", "/api/fix/signing-key", nil); out["needsScope"] != true {
+		t.Errorf("%v", out)
+	}
+	r.world.NoSigningScope = false
+	r.do("POST", "/api/fix/signing-key", nil)
+	delete(r.world.Secrets, "github")
+	delete(r.world.Secrets, "anthropic")
+	if s := state(); s["signing"] != "ok/" || s["claude"] != "missing/claude-login" || s["github-access"] != "missing/github-access" {
+		t.Errorf("%v", s)
+	}
+	r.do("POST", "/api/fix/github-access", nil)
+	if s := state(); s["github-access"] != "ok/" {
+		t.Errorf("%v", s)
+	}
+	r.world.SignedOut, r.world.GitHubSignedOut = true, true
+	if s := state(); s["docker"] != "missing/docker-login" || s["github"] != "missing/github-login" {
+		t.Errorf("%v", s)
+	}
+}
+
+func TestSandboxActions(t *testing.T) {
+	r := newRig(t)
+	id := r.launch(request("box"), "").SandboxID
+	at := "/api/sandboxes/" + id
+	for _, a := range []struct {
+		method, path string
+		body         any
+		want         int
+	}{
+		{"POST", at + "/extend", map[string]int{"minutes": 60}, 200},
+		{"POST", at + "/extend", map[string]int{"minutes": 0}, 400},
+		{"POST", at + "/ports/8080", nil, 200},
+		{"POST", at + "/ports/99999", nil, 400},
+		{"GET", at + "/work", nil, 200},
+		{"POST", at + "/stop", nil, 200},
+		{"POST", at + "/start", nil, 200},
+		{"POST", "/api/sandboxes/--force/stop", nil, 400},
+		{"DELETE", "/api/sandboxes/sbx_unknown", nil, 502},
+	} {
+		if code, out := r.do(a.method, a.path, a.body); code != a.want {
+			t.Errorf("%s %s: %d %v", a.method, a.path, code, out)
+		}
+	}
+	_, ports := r.do("GET", at+"/ports", nil)
+	if p := ports["list"].([]any)[0].(map[string]any); p["port"] != 8080.0 || p["url"] == "" {
+		t.Errorf("%v", p)
+	}
+	if code, _ := r.do("DELETE", at, nil); code != 200 || len(r.world.Boxes) != 0 {
+		t.Error("not deleted")
+	}
+	if m, _ := r.app.Store.Memories(); len(m) != 0 {
+		t.Error("a deleted sandbox is still remembered")
+	}
+}
+
+func TestPages(t *testing.T) {
+	r := newRig(t)
+	for path, want := range map[string]string{"/": "start", "/sandboxes/sbx_1": "start", "/assets/a.js": "js", "/api/nope": "no such address"} {
+		if _, body := r.raw("GET", path, nil); !strings.Contains(body, want) {
+			t.Errorf("%s: %q", path, body)
+		}
+	}
+}
+
+// TestTerminal runs a real program in a real pseudo-terminal.
+func TestTerminal(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "sbx")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/fakesbx").CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	r := newRig(t)
+	r.app.Sbx.Program = bin
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	dial := func(query string) (*websocket.Conn, error) {
+		c, _, err := websocket.Dial(ctx, strings.Replace(r.url, "http", "ws", 1)+"/api/terminal?"+query,
+			&websocket.DialOptions{HTTPHeader: http.Header{"Cookie": {cookieName + "=tok"}}})
+		return c, err
+	}
+	if _, err := dial("kind=claude&id=--help"); err == nil {
+		t.Error("an invalid sandbox ID must be refused")
+	}
+	c, err := dial("kind=shell&id=sbx_1&cols=90&rows=20")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(c.Write(ctx, websocket.MessageText, []byte(`{"cols":100,"rows":30}`)),
+		c.Write(ctx, websocket.MessageBinary, []byte("hello\rexit\r"))); err != nil {
+		t.Fatal(err)
+	}
+	var seen strings.Builder
+	for {
+		kind, data, err := c.Read(ctx)
+		if err != nil {
+			t.Fatalf("no exit message: %v\n%s", err, seen.String())
+		}
+		if kind == websocket.MessageText {
+			if string(data) != `{"exit":3}` {
+				t.Errorf("exit message %s", data)
+			}
+			break
+		}
+		seen.Write(data)
+	}
+	if !strings.Contains(seen.String(), "you said: hello") {
+		t.Errorf("output %q", seen.String())
+	}
+}
