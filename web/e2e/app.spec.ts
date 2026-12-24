@@ -53,6 +53,43 @@ test('launch from a template with an existing repository', async ({ page }) => {
   await shot(page, '05-sandbox')
 })
 
+test('the page says when Claude needs an answer', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = []
+    Object.assign(window, {
+      seen,
+      Notification: class {
+        static permission = 'granted'
+        static requestPermission = async () => 'granted'
+        constructor(title: string, o: { body: string }) {
+          seen.push(`${title}: ${o.body}`)
+        }
+      },
+    })
+  })
+  await page.reload()
+  const notify = page.getByLabel('Notify me when Claude is done or needs me')
+  await notify.check()
+  await page.reload()
+  await expect(notify).toBeChecked()
+  const row = page.getByRole('row').filter({ hasText: 'webshop' })
+  await expect(row).toContainText('Claude is done')
+
+  const other = await context.newPage()
+  await other.goto('/')
+  await other.getByRole('link', { name: 'webshop', exact: true }).click()
+  await expect(other.locator('.xterm-rows').first()).toContainText('Pretend terminal')
+  await other.locator('.xterm').first().click()
+  await other.keyboard.type('which color?')
+  await other.keyboard.press('Enter')
+  await expect(row).toContainText('Claude needs an answer', { timeout: 12_000 })
+  await expect(page).toHaveTitle('(1) Sandbox Studio')
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(['webshop: Claude needs an answer'])
+  await expect(other.getByText('Claude needs an answer')).toBeVisible({ timeout: 12_000 })
+  await shot(page, '05b-waiting')
+  await other.close()
+})
+
 test('mistakes are pointed out next to the field', async ({ page }) => {
   await page.getByRole('link', { name: 'New sandbox' }).click()
   await page.getByLabel('Name', { exact: true }).fill('-bad-')

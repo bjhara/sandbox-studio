@@ -118,8 +118,8 @@ func (r Runner) Run(ctx context.Context, c run.Cmd) (run.Result, error) {
 			attrs = append(attrs, "stderr", tail(res.Stderr, 1000))
 		}
 		r.Log.Warn("failed", attrs...)
-	case len(args) > 0 && args[0] == "ls":
-		// The page asks for the list all the time.
+	case c.Quiet || len(args) > 0 && args[0] == "ls":
+		// These run all the time.
 	default:
 		r.Log.Info("ran", attrs...)
 	}

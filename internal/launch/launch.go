@@ -513,6 +513,11 @@ func (e *Engine) Cancel(id string) {
 	}
 }
 
+// Launching reports whether a sandbox is still being prepared.
+func (e *Engine) Launching(sandboxID string) bool {
+	return slices.ContainsFunc(e.List(), func(l *Launch) bool { return l.Status == Running && l.SandboxID == sandboxID })
+}
+
 // Busy reports whether anything is running.
 func (e *Engine) Busy() bool {
 	return slices.ContainsFunc(e.List(), func(l *Launch) bool { return l.Status == Running })

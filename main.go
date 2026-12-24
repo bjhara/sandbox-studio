@@ -27,6 +27,7 @@ import (
 	"github.com/bjhara/sandbox-studio/internal/spec"
 	"github.com/bjhara/sandbox-studio/internal/store"
 	"github.com/bjhara/sandbox-studio/internal/term"
+	"github.com/bjhara/sandbox-studio/internal/watch"
 	"github.com/bjhara/sandbox-studio/web"
 )
 
@@ -100,12 +101,16 @@ func serve(port int, dir string, open bool) error {
 		}
 		return term.Until(ctx, started, spec.DetachBytes(detachKeys), name, args...)
 	}
-	app := &server.Server{Sbx: cloud, GH: github, Store: data, Engine: engine, Files: web.Files(), Version: version, Log: log}
+	app := &server.Server{Sbx: cloud, GH: github, Store: data, Engine: engine, Files: web.Files(), Version: version, Log: log,
+		Watch: &watch.Watcher{Sbx: cloud, Store: data, Log: log, Launching: engine.Launching}}
 
 	srv := &http.Server{Handler: server.Guard(token, app.Handler()), ReadHeaderTimeout: 10 * time.Second,
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelError)}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	// Only the browser tests set this, to save time.
+	app.Watch.Every, _ = time.ParseDuration(os.Getenv("STUDIO_WATCH_EVERY"))
+	go app.Watch.Run(ctx)
 	go func() {
 		<-ctx.Done()
 		if engine.Busy() {

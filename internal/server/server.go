@@ -27,6 +27,7 @@ import (
 	"github.com/bjhara/sandbox-studio/internal/script"
 	"github.com/bjhara/sandbox-studio/internal/spec"
 	"github.com/bjhara/sandbox-studio/internal/store"
+	"github.com/bjhara/sandbox-studio/internal/watch"
 )
 
 // Server answers the web page's requests.
@@ -38,6 +39,7 @@ type Server struct {
 	Files   fs.FS
 	Version string
 	Log     *slog.Logger
+	Watch   *watch.Watcher
 }
 
 // problem is an error with a status code the page can act on.
@@ -502,6 +504,8 @@ type boxView struct {
 	// Attach is the command to paste into a terminal.
 	Attach string `json:"attach"`
 	SSH    string `json:"ssh"`
+	// Activity is what Claude is doing, as far as known.
+	Activity watch.Status `json:"activity"`
 }
 
 func (s *Server) sandboxes(r *http.Request) (any, error) {
@@ -520,6 +524,9 @@ func (s *Server) sandboxes(r *http.Request) (any, error) {
 			m.DetachKeys = spec.Default().DetachKeys
 		}
 		v := boxView{Sandbox: b, Memory: m, SSH: "ssh " + b.ID + "@sbx_cloud"}
+		if b.Status == "running" {
+			v.Activity = s.Watch.Get(b.ID)
+		}
 		if !b.ExpiresAt.IsZero() {
 			v.Expires = &b.ExpiresAt
 		}

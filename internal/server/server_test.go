@@ -27,6 +27,7 @@ import (
 	"github.com/bjhara/sandbox-studio/internal/sbx"
 	"github.com/bjhara/sandbox-studio/internal/spec"
 	"github.com/bjhara/sandbox-studio/internal/store"
+	"github.com/bjhara/sandbox-studio/internal/watch"
 )
 
 type rig struct {
@@ -52,6 +53,7 @@ func newRig(t *testing.T) *rig {
 	engine := &launch.Engine{Sbx: cloud, GH: hub, Store: st, Run: programs, Log: log}
 	engine.Prompt = func(_ context.Context, _, _, p string) error { r.prompts = append(r.prompts, p); return nil }
 	r.app = &Server{Sbx: cloud, GH: hub, Store: st, Engine: engine, Version: "test", Log: log,
+		Watch: &watch.Watcher{Sbx: cloud, Store: st, Log: log, Launching: engine.Launching},
 		Files: fstest.MapFS{"index.html": {Data: []byte("<title>start</title>")}, "assets/a.js": {Data: []byte("js")}}}
 	srv := httptest.NewServer(Guard("tok", r.app.Handler()))
 	t.Cleanup(srv.Close)
@@ -464,6 +466,40 @@ func TestSecretsStayOutOfTheLog(t *testing.T) {
 	for _, want := range []string{"sbx create", "step=setup status=warning", "path=/api/sandboxes/sbx_9999/stop"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q is missing in:\n%s", want, got)
+		}
+	}
+}
+
+func TestTheListSaysWhatClaudeIsDoing(t *testing.T) {
+	r := newRig(t)
+	r.launch(request("mine"), "")
+	r.launch(request("paused"), "")
+	r.world.Boxes[1].Status = "stopped"
+	r.world.Boxes = append(r.world.Boxes, &fake.Box{ID: "sbx_other", Name: "other", Status: "running"})
+	if err := r.world.SetClaude("mine", "waiting"); err != nil {
+		t.Fatal(err)
+	}
+	before := len(r.world.Calls)
+	if err := r.app.Watch.Check(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range r.world.Calls[before:] {
+		if strings.Contains(c, "exec") && !strings.Contains(c, r.world.Boxes[0].ID) {
+			t.Errorf("a sandbox was disturbed: %s", c)
+		}
+	}
+	if r.world.Boxes[1].Status != "stopped" {
+		t.Error("looking started a stopped sandbox, which costs money")
+	}
+	_, out := r.do("GET", "/api/sandboxes", nil)
+	for _, x := range out["list"].([]any) {
+		b := x.(map[string]any)
+		want := ""
+		if b["name"] == "mine" {
+			want = "waiting"
+		}
+		if got := b["activity"].(map[string]any)["claude"]; got != want {
+			t.Errorf("%s: got %q, want %q", b["name"], got, want)
 		}
 	}
 }

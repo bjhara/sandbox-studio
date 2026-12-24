@@ -233,6 +233,16 @@ func (c *Client) Script(ctx context.Context, sandbox, script string, onLine func
 	return res.Stdout, asError(res)
 }
 
+// Look runs a script that only reads, many times over, so it is kept out of the
+// log unless it fails.
+func (c *Client) Look(ctx context.Context, sandbox, script string) (string, error) {
+	res, err := c.call(ctx, run.Cmd{Stdin: script, Quiet: true}, "exec", "-i", sandbox, "bash", "-s")
+	if err != nil {
+		return "", err
+	}
+	return res.Stdout, asError(res)
+}
+
 // Stop pauses a sandbox, keeping its files.
 func (c *Client) Stop(ctx context.Context, sandbox string) error {
 	_, err := c.ok(ctx, "stop", sandbox)

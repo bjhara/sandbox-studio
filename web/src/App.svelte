@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import './app.css'
+  import { needsYou } from './lib/activity'
+  import { cloud, watchBoxes } from './lib/cloud.svelte'
   import { app, go, loadChecks, loadMeta, route } from './lib/state.svelte'
   import Box from './pages/Box.svelte'
   import Edit from './pages/Edit.svelte'
@@ -12,6 +14,7 @@
   onMount(() => {
     void loadMeta()
     void loadChecks()
+    return watchBoxes()
   })
 
   function follow(e: MouseEvent) {
@@ -23,11 +26,13 @@
   }
 
   const missing = $derived(app.checks.filter((c) => c.state === 'missing').length)
+  const waiting = $derived(cloud.boxes?.filter(needsYou).length ?? 0)
   const parts = $derived(route.path.split('/').filter(Boolean))
   const section = $derived(parts[0] === 'templates' ? 'templates' : parts[0] === 'settings' ? 'settings' : 'home')
 </script>
 
 <svelte:window onclick={follow} />
+<svelte:head><title>{waiting ? `(${waiting}) ` : ''}Sandbox Studio</title></svelte:head>
 
 <header>
   <a class="brand" href="/"><img src="/favicon.svg" alt="" width="26" height="26" />Sandbox Studio</a>

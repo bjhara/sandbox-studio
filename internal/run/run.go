@@ -20,6 +20,8 @@ type Cmd struct {
 	Stdin string
 	// OnLine, when set, receives each line of combined output as it arrives.
 	OnLine func(string)
+	// Quiet keeps routine work that succeeds out of the log.
+	Quiet bool
 }
 
 // Result is what a finished program produced.

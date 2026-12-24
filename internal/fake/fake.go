@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/bjhara/sandbox-studio/internal/run"
+	"github.com/bjhara/sandbox-studio/internal/script"
 )
 
 // Box is a pretend sandbox.
@@ -31,6 +32,9 @@ type Box struct {
 	Ports     []int      `json:"ports,omitempty"`
 	// StoppedAt is when a sandbox that is stopping gets there.
 	StoppedAt time.Time `json:"stoppedAt"`
+	// Activity is what the watcher finds. ClaudeAt is when its state began.
+	Activity script.Activity `json:"activity"`
+	ClaudeAt time.Time       `json:"claudeAt"`
 }
 
 // State is the pretend cloud account.
@@ -249,7 +253,8 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			return fail("template '%s' not found", t)
 		}
 		w.Next++
-		b := &Box{ID: fmt.Sprintf("sbx_%04d", w.Next), Name: n, Agent: "claude", Status: "running", CPUs: 2, MemoryMiB: 4096, CreatedAt: time.Now().UTC()}
+		b := &Box{ID: fmt.Sprintf("sbx_%04d", w.Next), Name: n, Agent: "claude", Status: "running", CPUs: 2, MemoryMiB: 4096, CreatedAt: time.Now().UTC(),
+			Activity: script.Activity{Claude: script.ClaudeReady, Typed: -1}, ClaudeAt: time.Now()}
 		if d, err := time.ParseDuration(flag("--ttl")); err == nil {
 			t := b.CreatedAt.Add(d)
 			b.ExpiresAt = &t
@@ -279,6 +284,11 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			return fail("sandbox '%s' is stopping; retry once it stops", b.ID)
 		}
 		b.Status = "running"
+		if stdin == script.Probe {
+			a := b.Activity
+			a.Age = int(time.Since(b.ClaudeAt).Seconds())
+			return emit(out, a)
+		}
 		w.Scripts = append(w.Scripts, stdin)
 		return w.script(stdin, out)
 	case "stop", "ttl", "rm":
@@ -331,6 +341,19 @@ func (w *World) script(body string, out io.Writer) int {
 		}
 	}
 	return 0
+}
+
+// SetClaude changes what Claude is doing in a sandbox.
+func (w *World) SetClaude(ref, state string) error {
+	if err := w.load(); err != nil {
+		return err
+	}
+	b := w.box(ref)
+	if b == nil {
+		return fmt.Errorf("no sandbox %s", ref)
+	}
+	b.Activity.Claude, b.ClaudeAt = state, time.Now()
+	return w.Save()
 }
 
 func (w *World) box(ref string) *Box {
