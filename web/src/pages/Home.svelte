@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import { get, message, type Launch, type Sandbox, type Template } from '../lib/api'
   import Actions from '../lib/Actions.svelte'
-  import { ago, duration, packageNames } from '../lib/format'
+  import { ago, changing, duration, packageNames } from '../lib/format'
   import Logins from '../lib/Logins.svelte'
   import { app, poll } from '../lib/state.svelte'
 
@@ -26,7 +26,7 @@
 
   onMount(() => {
     get<{ templates: Template[] }>('/templates').then((t) => (templates = t.templates), () => {})
-    return poll(load, 8000)
+    return poll(load, () => (boxes?.some((b) => changing(b.status)) ? 3000 : 8000))
   })
 
   const important = $derived(app.checks.filter((c) => c.state === 'missing'))

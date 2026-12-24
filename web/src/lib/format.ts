@@ -71,6 +71,11 @@ export function losses(w: Work): string[] {
   return out
 }
 
+/** On its way to another status. sbx refuses most commands until it gets there. */
+export function changing(status: string): boolean {
+  return ['stopping', 'starting', 'restarting', 'creating', 'pending', 'deleting'].includes(status)
+}
+
 /** A valid sandbox name made from free text, or an empty string. */
 export function toName(text: string): string {
   return text

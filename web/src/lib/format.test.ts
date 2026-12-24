@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogEntry } from './api'
-import { duration, freeName, keyLabel, losses, required, toName } from './format'
+import { changing, duration, freeName, keyLabel, losses, required, toName } from './format'
 
 const entry = (id: string, needs: string[] = []): CatalogEntry => ({
   id, name: id, group: '', description: '', versions: null, labels: null, default: '', needs,
@@ -21,6 +21,10 @@ describe('format', () => {
     const cat = [entry('a', ['b']), entry('b', ['c']), entry('c'), entry('d')]
     expect([...required([{ id: 'a', version: '' }], cat)]).toEqual(['b', 'c'])
     expect([...required([{ id: 'a', version: '' }, { id: 'c', version: '' }], cat)]).toEqual(['b'])
+  })
+  it('knows which statuses are on their way somewhere', () => {
+    expect(['stopping', 'starting'].every(changing)).toBe(true)
+    expect(['running', 'stopped', 'error', 'failed'].some(changing)).toBe(false)
   })
   it('makes valid and free names', () => {
     expect(toName('  Räksmörgås & Co! ')).toBe('r-ksm-rg-s-co')
