@@ -1,0 +1,57 @@
+# Sandbox Studio
+
+A local web page that launches Docker cloud sandboxes for Claude Code. One Go program with an embedded Svelte 5 page. It drives the user's own `sbx` and `gh` programs. It must run natively on Windows as well as on Linux, including a 64-bit Raspberry Pi.
+
+## Commands
+
+```bash
+./setup.sh                                       # once per clone
+./check.sh                                       # every check, about 20 s; must pass before you are done
+go test ./internal/server -run TestTemplates     # one Go test
+cd web && npx vitest run src/lib/format.test.ts  # one unit test file
+cd web && npx playwright test -g 'packages bring'  # one browser test; run `npm run build` first
+web/e2e/start.sh 7391                            # try the app with a simulated account: http://127.0.0.1:7391/?token=demo
+```
+
+The browser tests share one simulated account and run in order, so a test further down may need those above it. `SHOTS=<folder>` makes them save screenshots. Look at those after changing the page.
+
+There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHub Actions.
+
+## Where things are
+
+- `internal/spec`: what a sandbox should look like, and its validation
+- `internal/catalog/catalog.yaml`: the packages. Most changes to packages need only this file
+- `internal/script`: all bash that runs inside a sandbox
+- `internal/launch`: the steps of a launch or prebuild
+- `internal/server`: HTTP API, access guard, browser terminals
+- `internal/sbx`, `internal/gh`: wrappers for the two programs. Read `docs/sbx.md` before changing how `sbx` is called
+- `internal/fake`: imitates `sbx` and `gh` for tests and the demo
+- `web/src`: the page. `lib/api.ts` has the types, `pages/` one file per page
+
+`launch`, `sbx`, `gh`, `store` and `term` have no test files of their own. The tests in `internal/server` run them through the API, against the fake. Add tests there.
+
+## Conventions
+
+- `web/src/lib/api.ts` is written by hand to match the Go structs. Change both together.
+- A new choice for sandboxes usually touches `spec.go`, `script.go` or `launch.go`, `api.ts` and `SpecForm.svelte`.
+- When the app starts using another `sbx` or `gh` command, teach `internal/fake` the same output as the real program.
+- Scripts in `internal/script` must be safe to run twice, because a failed launch is retried from the step that failed.
+- Start programs through `internal/run`, and quote every value from the user with `quote` or `file` in `internal/script`.
+- The page is Svelte with plain CSS. No React and no component library. Colours come from the variables in `web/src/app.css` and must work in light and dark.
+- Text in the page is short, plain English that says what to do next.
+
+## Safety
+
+- Real `sbx --cloud` commands cost the user money and act on their account. Use the fake. Ask before creating real sandboxes, name them `sbxstudio-test-*`, give them a time limit, and delete only those.
+- Never run `sbx --cloud secret set`: it replaces the user's stored logins.
+- The server listens on 127.0.0.1 only and every request passes `server.Guard`. Whoever gets past it can use the user's logins, so keep both.
+- Never log or print tokens, the signing key or the values of environment variables.
+
+## Git
+
+- Work on a branch and open a pull request against `main`. It is squash-merged, so the PR title becomes the commit: imperative and without a prefix, like "Describe how to build the program".
+- Do not credit AI tools in commits or pull requests: no "Co-Authored-By" or "Generated with" lines.
+
+## Release
+
+On an up-to-date `main`: `git tag -a vX.Y.Z -m "..."`, `./check.sh --build`, push the tag, then `gh release create vX.Y.Z dist/*`. Tag first, because the version is built into the programs. Only release when the user asks.

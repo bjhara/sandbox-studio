@@ -1,22 +1,57 @@
 #!/usr/bin/env bash
 # Runs every check on this computer. There is no hosted CI, to save minutes.
+# Prints one line per check, and the full output of those that fail.
 # Usage: ./check.sh [--build]   --build also writes programs to dist/
 set -euo pipefail
 cd "$(dirname "$0")"
 
-[ -d web/node_modules ] || (cd web && npm ci)
-(cd web && npm run --silent build)
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+names=() pids=()
 
-pids=()
-(cd web && npm run --silent check) & pids+=($!)
-(cd web && npm test --silent) & pids+=($!)
-(test -z "$(gofmt -l . | tee /dev/stderr)" && go vet ./... && go test ./...) & pids+=($!)
-(GOOS=windows go vet ./...) & pids+=($!)
-# Browser tests need Chromium once: cd web && npx playwright install --with-deps chromium-headless-shell
-(cd web && npm run --silent e2e -- --reporter=dot) & pids+=($!)
-failed=0
-for p in "${pids[@]}"; do wait "$p" || failed=1; done
-[ $failed -eq 0 ] || { echo "Some checks failed"; exit 1; }
+# start NAME COMMAND...   runs a check in the background
+start() {
+  local name=$1 log="$logs/${#names[@]}"
+  shift
+  names+=("$name")
+  ( "$@" ) > "$log" 2>&1 & pids+=($!)
+}
+
+# finish   waits for all started checks and stops the script if one failed
+finish() {
+  local i failed=0
+  for i in "${!pids[@]}"; do
+    if wait "${pids[$i]}"; then
+      echo "ok      ${names[$i]}"
+    else
+      failed=1
+      echo "FAILED  ${names[$i]}"
+      sed 's/^/        /' "$logs/$i"
+    fi
+  done
+  names=() pids=()
+  [ $failed -eq 0 ] || { echo "Some checks failed"; exit 1; }
+}
+
+web() { cd web && "$@"; }
+formatted() { local f; f=$(gofmt -l cmd internal web/*.go ./*.go); [ -z "$f" ] || { echo "Run gofmt -w on:"; echo "$f"; return 1; }; }
+[ -d web/node_modules ] || { echo "Dependencies are missing. Run ./setup.sh"; exit 1; }
+
+# The program embeds the page, so the page is built before anything else.
+start "build page" web npm run --silent build
+finish
+
+race=()
+command -v gcc > /dev/null && race=(-race) # the race detector needs a C compiler
+start "gofmt" formatted
+start "go vet" go vet ./...
+start "go vet for Windows" env GOOS=windows go vet ./...
+start "staticcheck" go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+start "go test ${race[*]}" go test "${race[@]}" ./...
+start "svelte-check" web npm run --silent check
+start "vitest" web npm test --silent
+start "browser tests" web npm run --silent e2e -- --reporter=line
+finish
 
 if [ "${1:-}" = --build ]; then
   version=$(git describe --tags --always --dirty)
