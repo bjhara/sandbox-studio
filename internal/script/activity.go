@@ -13,9 +13,12 @@ const (
 )
 
 // stateScript notes what Claude is doing. It replaces the file in one step and
-// never fails, so it cannot get in Claude's way.
+// never fails, so it cannot get in Claude's way. A session that ends without
+// getting a task changes nothing: the image runs a short one of its own when a
+// sandbox is made.
 const stateScript = `#!/bin/sh
 f="$HOME/.config/sandbox-studio/state"
+[ "$1" = ended ] && grep -q "^ready " "$f" 2>/dev/null && exit 0
 printf '%s %s\n' "$1" "$(date +%s)" > "$f.$$" 2>/dev/null && mv -f "$f.$$" "$f"
 exit 0
 `

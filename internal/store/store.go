@@ -60,6 +60,9 @@ type Memory struct {
 	IdleStop string `json:"idleStop" yaml:"idleStop,omitempty"`
 	// Size tells the free sandbox of a plan from one that costs money.
 	Size string `json:"size" yaml:"size,omitempty"`
+	// Deadline is when the time is up. The app keeps it, because Docker starts
+	// its own countdown over each time something connects to the sandbox.
+	Deadline time.Time `json:"-" yaml:"deadline,omitempty"`
 }
 
 // Store reads and writes the data folder.
@@ -199,6 +202,24 @@ func (s *Store) Remember(id string, m *Memory) error {
 	} else {
 		all[id] = *m
 	}
+	return s.writeYAML("sandboxes.yaml", all)
+}
+
+// SetDeadline changes when the time of a known sandbox is up. Zero means that
+// there is no deadline for now.
+func (s *Store) SetDeadline(id string, t time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	all := map[string]Memory{}
+	if err := s.readYAML("sandboxes.yaml", &all); err != nil {
+		return err
+	}
+	m, ok := all[id]
+	if !ok || m.Deadline.Equal(t) {
+		return nil
+	}
+	m.Deadline = t.UTC()
+	all[id] = m
 	return s.writeYAML("sandboxes.yaml", all)
 }
 

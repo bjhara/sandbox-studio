@@ -581,3 +581,32 @@ func TestSandboxesCanBeLimitedToChosenRepositories(t *testing.T) {
 		t.Errorf("full access must replace the token: %v", c)
 	}
 }
+
+func TestAddedTimeCountsFromTheDeadline(t *testing.T) {
+	r := newRig(t)
+	s := request("timed")
+	s.TTL = "2h"
+	r.launch(s, "")
+	left := func() time.Duration {
+		_, out := r.do("GET", "/api/sandboxes", nil)
+		at, err := time.Parse(time.RFC3339, out["list"].([]any)[0].(map[string]any)["expires"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return time.Until(at).Round(time.Minute)
+	}
+	if got := left(); got != 2*time.Hour {
+		t.Errorf("a new sandbox has %v", got)
+	}
+	for _, want := range []time.Duration{3 * time.Hour, 4 * time.Hour} {
+		if code, out := r.do("POST", "/api/sandboxes/"+r.world.Boxes[0].ID+"/extend", map[string]int{"minutes": 60}); code != 200 {
+			t.Fatal(code, out)
+		}
+		if got := left(); got != want {
+			t.Errorf("got %v, want %v", got, want)
+		}
+		if docker := time.Until(*r.world.Boxes[0].ExpiresAt); docker < want-time.Minute {
+			t.Errorf("Docker would stop it after %v, before %v", docker, want)
+		}
+	}
+}

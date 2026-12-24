@@ -1,5 +1,9 @@
 // Package watch keeps an eye on running sandboxes. The page shows what Claude is
 // doing in them, and those that nobody uses are stopped to save money.
+//
+// Docker starts the countdown of a sandbox over each time something connects to
+// it, and looking inside counts. So the watcher also keeps the deadlines, or the
+// time would never be up while the app is running.
 package watch
 
 import (
@@ -123,17 +127,27 @@ func (w *Watcher) Check(ctx context.Context) error {
 	now := map[string]Status{}
 	for _, b := range all {
 		m, ours := known[b.ID]
-		if !ours || w.Launching(b.ID) {
+		// Sandboxes from version 0.1 cannot tell anything, and looking would
+		// only keep them running.
+		if !ours || m.IdleStop == "" || w.Launching(b.ID) {
 			continue
 		}
 		if b.Status != "running" {
 			w.mu.Lock()
 			now[b.ID] = Status{WasIdle: w.idled[b.ID], stopped: true}
 			w.mu.Unlock()
+			// The countdown pauses. It is taken from Docker when it goes on.
+			if err := w.Store.SetDeadline(b.ID, time.Time{}); err != nil {
+				w.Log.Error("could not save a deadline", "name", b.Name, "error", err)
+			}
 			continue
 		}
 		wg.Go(func() {
-			s := w.look(ctx, b, m)
+			old, known := w.running(b.ID)
+			if w.timeIsUp(ctx, b, m, known) {
+				return
+			}
+			s := w.look(ctx, b, m, old, known)
 			mu.Lock()
 			defer mu.Unlock()
 			now[b.ID] = s
@@ -146,8 +160,41 @@ func (w *Watcher) Check(ctx context.Context) error {
 	return nil
 }
 
-func (w *Watcher) look(ctx context.Context, b sbx.Sandbox, m store.Memory) Status {
-	old, known := w.running(b.ID)
+// timeIsUp stops or deletes a sandbox whose deadline has passed, whichever the
+// user chose.
+func (w *Watcher) timeIsUp(ctx context.Context, b sbx.Sandbox, m store.Memory, known bool) bool {
+	now := time.Now()
+	passed := !m.Deadline.IsZero() && !now.Before(m.Deadline)
+	if m.Deadline.IsZero() || passed && !known {
+		// The sandbox was started again, or used while the app was not running.
+		// Docker knows how long it has left. Right after a start the answer can
+		// be an old one, and then the next look decides.
+		if b.ExpiresAt.After(now.Add(time.Minute)) {
+			if err := w.Store.SetDeadline(b.ID, b.ExpiresAt); err != nil {
+				w.Log.Error("could not save a deadline", "name", b.Name, "error", err)
+			}
+		}
+		return false
+	}
+	if !passed {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	w.Log.Info("the time of a sandbox is up", "name", b.Name, "action", m.OnTimeout)
+	if m.OnTimeout != "delete" {
+		return w.Sbx.Stop(ctx, b.ID) == nil
+	}
+	if err := w.Sbx.Remove(ctx, b.ID); err != nil {
+		return false
+	}
+	if err := w.Store.Remember(b.ID, nil); err != nil {
+		w.Log.Error("could not forget a sandbox", "name", b.Name, "error", err)
+	}
+	return true
+}
+
+func (w *Watcher) look(ctx context.Context, b sbx.Sandbox, m store.Memory, old Status, known bool) Status {
 	if !known {
 		// It has just started, or the app has.
 		w.Touch(b.ID)
