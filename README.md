@@ -26,7 +26,7 @@ You need Windows 11 on an Intel or AMD processor.
    winget install GitHub.cli
    ```
 
-2. Get `sandbox-studio.exe`, either from the [latest release](../../releases/latest) if it is attached there or by [building it yourself](#build-it-yourself), and run it. Your browser opens. Keep the terminal window open while you use it.
+2. Get `sandbox-studio.exe`, either from the [latest release](../../releases/latest) if it is attached there or by [building it yourself](#build-it-yourself), and run it. Your browser opens, and an icon appears in the system tray, next to the clock. Windows may hide it under the arrow there. Click it to open the page again, or right-click it for the log and to quit. Quitting asks first if a launch is running.
 
    The program is not code signed, so Windows may warn about it the first time.
 
@@ -158,11 +158,11 @@ gh repo clone bjhara/sandbox-studio
 cd sandbox-studio
 npm --prefix web ci
 npm --prefix web run build
-go build -o sandbox-studio.exe .
+go build -ldflags "-H windowsgui" -o sandbox-studio.exe .
 .\sandbox-studio.exe
 ```
 
-If PowerShell refuses to run `npm`, write `npm.cmd` instead. Build the page before the program, because `go build` puts the finished page inside it.
+If PowerShell refuses to run `npm`, write `npm.cmd` instead. Build the page before the program, because `go build` puts the finished page inside it. Without `-H windowsgui` the program works too, but keeps a terminal window open.
 
 On Linux the steps are the same, but build with `go build -o sandbox-studio .` and start it with `./sandbox-studio`. To build for a Raspberry Pi on another Linux computer, use `GOOS=linux GOARCH=arm64 go build -o sandbox-studio-linux-arm64 .`
 

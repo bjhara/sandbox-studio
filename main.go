@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -27,32 +28,46 @@ import (
 	"github.com/bjhara/sandbox-studio/internal/spec"
 	"github.com/bjhara/sandbox-studio/internal/store"
 	"github.com/bjhara/sandbox-studio/internal/term"
+	"github.com/bjhara/sandbox-studio/internal/tray"
 	"github.com/bjhara/sandbox-studio/internal/watch"
 	"github.com/bjhara/sandbox-studio/web"
 )
 
 var version = "dev"
 
+// startTray is replaced in tests.
+var startTray = tray.Start
+
 func main() {
+	// On Windows there is no terminal to write to, so problems are collected.
+	var problems bytes.Buffer
+	flag.CommandLine.Init("sandbox-studio", flag.ContinueOnError)
+	flag.CommandLine.SetOutput(&problems)
 	port := flag.Int("port", 7391, "port to listen on")
 	noBrowser := flag.Bool("no-browser", false, "do not open the browser")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	dir := flag.String("data", "", "folder for settings and templates (default: your configuration folder)")
-	flag.Parse()
+	if err := flag.CommandLine.Parse(os.Args[1:]); errors.Is(err, flag.ErrHelp) {
+		tray.Print(problems.String())
+		return
+	} else if err != nil {
+		tray.Fail(problems.String())
+		os.Exit(2)
+	}
 	if *showVersion {
-		fmt.Println("sandbox-studio", version)
+		tray.Print("sandbox-studio " + version + "\n")
 		return
 	}
 	if *dir == "" {
 		d, err := store.DefaultDir()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "sandbox-studio:", err)
+			tray.Fail(err.Error())
 			os.Exit(1)
 		}
 		*dir = d
 	}
 	if err := serve(*port, *dir, !*noBrowser); err != nil {
-		fmt.Fprintln(os.Stderr, "sandbox-studio:", err)
+		tray.Fail(err.Error())
 		os.Exit(1)
 	}
 }
@@ -85,6 +100,7 @@ func serve(port int, dir string, open bool) error {
 		return fmt.Errorf("could not open the log file: %w", err)
 	}
 	defer func() { _ = logFile.Close() }()
+	slog.SetDefault(log) // for libraries that write to the standard log
 	log.Info("started", "version", version, "system", runtime.GOOS+"/"+runtime.GOARCH, "port", port)
 	defer log.Info("stopped")
 	programs := logs.Runner{Next: run.OS{}, Log: log}
@@ -123,6 +139,17 @@ func serve(port int, dir string, open bool) error {
 		_ = srv.Close()
 	}()
 
+	end := func() {
+		engine.Close() // before the programs it runs are ended
+		stop()
+	}
+	defer startTray(tray.Menu{
+		Open:    func() { openBrowser(link) },
+		OpenLog: func() { openBrowser(logs.Path(dir)) },
+		Quit:    quitter(engine.Busy, tray.Ask, end),
+		End:     end,
+	})()
+
 	fmt.Printf("Sandbox Studio is running. Keep this window open.\n\n  %s\n\nPress Ctrl+C to quit.\n", link)
 	if open {
 		openBrowser(link)
@@ -131,6 +158,16 @@ func serve(port int, dir string, open bool) error {
 		return err
 	}
 	return nil
+}
+
+// quitter ends the app, but asks first if a launch is running.
+func quitter(busy func() bool, ask func(string) bool, end func()) func() {
+	return func() {
+		if busy() && !ask("A launch is still running. You can continue it the next time you start Sandbox Studio.\n\nQuit anyway?") {
+			return
+		}
+		end()
+	}
 }
 
 // logVersions notes which programs the app found on this computer.
@@ -161,6 +198,7 @@ func alreadyRunning(port int, token string) bool {
 	return res.StatusCode == http.StatusSeeOther && len(res.Cookies()) == 1 && res.Cookies()[0].Value == token
 }
 
+// openBrowser opens a web address, or a file in the program for its type.
 func openBrowser(link string) {
 	switch runtime.GOOS {
 	case "windows":
