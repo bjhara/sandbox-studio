@@ -79,6 +79,12 @@
     <Actions {box} onchange={loadBoxes} ondeleted={() => go('/')} />
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if box.launch}
+    <div class="notice row between">
+      <span>The launch did not finish, so packages or settings may be missing.</span>
+      <a class="button small" href="/launches/{box.launch}">See what is left</a>
+    </div>
+  {/if}
   {#if idle !== null}
     <div class="notice row between">
       <span>Nothing is happening here, so the sandbox stops in {idle} min. Files are kept.</span>

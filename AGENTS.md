@@ -24,7 +24,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - `internal/spec`: what a sandbox should look like, and its validation
 - `internal/catalog/catalog.yaml`: the packages. Most changes to packages need only this file
 - `internal/script`: all bash that runs inside a sandbox
-- `internal/launch`: the steps of a launch or prebuild
+- `internal/launch`: the steps of a launch or prebuild. `saved.go` keeps them on disk, so they continue after a restart
 - `internal/server`: HTTP API, access guard, browser terminals
 - `internal/sbx`, `internal/gh`: wrappers for the two programs. Read `docs/sbx.md` before changing how `sbx` is called
 - `internal/logs`: the log file
@@ -40,6 +40,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - A new choice for sandboxes usually touches `spec.go`, `script.go` or `launch.go`, `api.ts` and `SpecForm.svelte`.
 - When the app starts using another `sbx` or `gh` command, teach `internal/fake` the same output as the real program.
 - Scripts in `internal/script` must be safe to run twice, because a failed launch is retried from the step that failed.
+- What one step finds out and a later one needs belongs in `Launch` and `store.Launch`, or it is lost when the app restarts.
 - Start programs through `internal/run`, and quote every value from the user with `quote` or `file` in `internal/script`.
 - The page is Svelte with plain CSS. No React and no component library. Colours come from the variables in `web/src/app.css` and must work in light and dark.
 - Text in the page is short, plain English that says what to do next.
@@ -49,7 +50,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - Real `sbx --cloud` commands cost the user money and act on their account. Use the fake. Ask before creating real sandboxes, name them `sbxstudio-test-*`, give them a time limit, and delete only those.
 - Never run `sbx --cloud secret set`: it replaces the user's stored logins.
 - The server listens on 127.0.0.1 only and every request passes `server.Guard`. Whoever gets past it can use the user's logins, so keep both.
-- Never log or print tokens, the signing key, tasks, the values of environment variables, or output from inside a sandbox.
+- Never log or print tokens, the signing key, tasks, the values of environment variables, or output from inside a sandbox. `launches.json` follows the same rule, except that it holds the task and setup commands until the launch is finished.
 
 ## Git
 

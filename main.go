@@ -93,6 +93,9 @@ func serve(port int, dir string, open bool) error {
 	cloud := &sbx.Client{Run: programs}
 	github := &gh.Client{Run: programs}
 	engine := &launch.Engine{Sbx: cloud, GH: github, Store: data, Run: programs, Log: log}
+	if err := engine.Load(); err != nil {
+		log.Error("could not read the earlier launches", "error", err)
+	}
 	engine.Prompt = func(ctx context.Context, id, detachKeys, prompt string) error {
 		name, args := cloud.Command("run", "--detach-keys", detachKeys, id, "--", prompt)
 		started := func(ctx context.Context) bool {
@@ -113,8 +116,9 @@ func serve(port int, dir string, open bool) error {
 	go app.Watch.Run(ctx)
 	go func() {
 		<-ctx.Done()
+		engine.Close()
 		if engine.Busy() {
-			fmt.Println("A launch was still running. Its sandbox may exist but be unfinished.")
+			fmt.Println("A launch was still running. Start Sandbox Studio again to continue it.")
 		}
 		_ = srv.Close()
 	}()

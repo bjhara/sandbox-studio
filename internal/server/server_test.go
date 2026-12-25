@@ -42,8 +42,20 @@ type rig struct {
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	w := fake.New()
-	st, err := store.Open(t.TempDir())
+	return openRig(t, fake.New(), t.TempDir())
+}
+
+// restart closes the app in the middle of whatever it is doing, and starts it
+// again with the same account and data folder.
+func (r *rig) restart() *rig {
+	r.t.Helper()
+	r.app.Engine.Close()
+	return openRig(r.t, r.world, r.app.Store.Dir())
+}
+
+func openRig(t *testing.T, w *fake.World, dir string) *rig {
+	t.Helper()
+	st, err := store.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +65,10 @@ func newRig(t *testing.T) *rig {
 	cloud, hub := &sbx.Client{Run: programs}, &gh.Client{Run: programs}
 	engine := &launch.Engine{Sbx: cloud, GH: hub, Store: st, Run: programs, Log: log}
 	engine.Prompt = func(_ context.Context, _, _, p string) error { r.prompts = append(r.prompts, p); return nil }
+	if err := engine.Load(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(engine.Close)
 	r.app = &Server{Sbx: cloud, GH: hub, Store: st, Engine: engine, Version: "test", Log: log,
 		Watch: &watch.Watcher{Sbx: cloud, Store: st, Log: log, Launching: engine.Launching},
 		Files: fstest.MapFS{"index.html": {Data: []byte("<title>start</title>")}, "assets/a.js": {Data: []byte("js")}}}
@@ -200,7 +216,7 @@ func TestRetryContinuesWithoutCreatingTwice(t *testing.T) {
 		t.Fatalf("%s %+v", l.Status, step(l, "repo"))
 	}
 	r.world.FailScript = ""
-	if code, out := r.do("POST", "/api/launches/"+l.ID+"/retry", nil); code != 200 {
+	if code, out := r.do("POST", "/api/launches/"+l.ID+"/retry", map[string]any{}); code != 200 {
 		t.Fatal(out)
 	}
 	if l = r.wait(l.ID); l.Status != launch.Done || len(r.world.Boxes) != 1 {

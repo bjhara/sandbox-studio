@@ -1,14 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { ApiError, get, message, post, type Launch } from '../lib/api'
+  import { api, ApiError, get, message, post, type Launch } from '../lib/api'
   import { seconds } from '../lib/format'
-  import { poll } from '../lib/state.svelte'
+  import { go, poll } from '../lib/state.svelte'
 
   let { id }: { id: string } = $props()
   let launch = $state<Launch | null>(null)
   let error = $state('')
   let gone = $state(false)
   let now = $state(Date.now())
+  let values = $state<Record<string, string>>({})
 
   async function load() {
     now = Date.now()
@@ -24,9 +25,19 @@
   onMount(() => poll(load, 700))
 
   async function act(what: 'retry' | 'cancel') {
+    error = ''
     try {
-      await post(`/launches/${id}/${what}`)
+      await post(`/launches/${id}/${what}`, what === 'retry' ? { env: values } : undefined)
       launch = await get<Launch>('/launches/' + id)
+    } catch (e) {
+      error = message(e)
+    }
+  }
+
+  async function dismiss() {
+    try {
+      await api('DELETE', '/launches/' + id)
+      go(box ? '/' : '/templates')
     } catch (e) {
       error = message(e)
     }
@@ -37,7 +48,7 @@
     if (!launch) return 'Launch'
     const n = launch.name
     if (!box) return { running: `Prebuilding ${n}`, done: `${n} is prebuilt`, warning: `${n} is prebuilt`, failed: `Could not prebuild ${n}` }[launch.status]
-    return { running: `Launching ${n}`, done: `${n} is ready`, warning: `${n} is ready, with a problem`, failed: `${n} did not launch` }[launch.status]
+    return { running: `Launching ${n}`, done: `${n} is ready`, warning: `${n} is ready, with a problem`, failed: launch.sandboxId ? `${n} is not finished` : `${n} did not launch` }[launch.status]
   })
   const mark = { waiting: '', running: '', done: '✓', warning: '!', failed: '✕' }
 </script>
@@ -47,13 +58,23 @@
     <h1 aria-live="polite">{title}</h1>
     <div class="row">
       {#if launch.status === 'running'}<button onclick={() => act('cancel')}>Cancel</button>{/if}
-      {#if launch.status === 'failed' || launch.status === 'warning'}<button onclick={() => act('retry')}>Try again from there</button>{/if}
+      {#if launch.status === 'failed'}<button class="plain" onclick={dismiss}>Dismiss</button>{/if}
+      {#if (launch.status === 'failed' || launch.status === 'warning') && !launch.needs.length}<button onclick={() => act('retry')}>Try again from there</button>{/if}
       {#if box && launch.sandboxId && launch.status !== 'running'}<a class="button primary" href="/sandboxes/{launch.sandboxId}">Open sandbox</a>{/if}
       {#if !box && launch.status === 'done'}<a class="button primary" href="/templates">Back to templates</a>{/if}
     </div>
   </div>
   {#if launch.status === 'failed' && launch.sandboxId}
     <p class="muted">The sandbox exists and may cost money while it runs. Try again, or delete it from the <a href="/">list</a>.</p>
+  {/if}
+  {#if launch.status === 'failed' && launch.needs.length}
+    <form class="notice stack" onsubmit={(e) => { e.preventDefault(); void act('retry') }}>
+      <p>Type the values of these variables again to continue. The app does not save them on your computer.</p>
+      {#each launch.needs as key (key)}
+        <label class="field"><span class="code">{key}</span><input class="code" required autocomplete="off" spellcheck="false" bind:value={values[key]} /></label>
+      {/each}
+      <div><button class="primary">Try again from there</button></div>
+    </form>
   {/if}
   <ol>
     {#each launch.steps as s (s.id)}
@@ -62,7 +83,7 @@
         <div class="body">
           <div class="row between">
             <strong>{s.title}</strong>
-            {#if s.status !== 'waiting'}<span class="muted time">{seconds(s.startedAt, s.status === 'running' ? now : s.endedAt)}</span>{/if}
+            {#if s.status === 'running' || Date.parse(s.endedAt) >= Date.parse(s.startedAt)}<span class="muted time">{seconds(s.startedAt, s.status === 'running' ? now : s.endedAt)}</span>{/if}
           </div>
           {#if s.error}<p class="error">{s.error}</p>{/if}
           {#if s.lines.length}
