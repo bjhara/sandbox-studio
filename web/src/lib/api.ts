@@ -69,6 +69,8 @@ export type Launch = {
   status: 'running' | 'done' | 'warning' | 'failed'
   steps: Step[]
   startedAt: string
+  interrupted: boolean
+  needs: string[]
 }
 export type Sandbox = {
   id: string
@@ -88,6 +90,7 @@ export type Sandbox = {
   attach: string
   ssh: string
   activity: { claude: '' | 'ready' | 'working' | 'waiting' | 'done' | 'failed' | 'ended'; claudeSince: string; stopsAt: string | null; wasIdle: boolean }
+  launch: string
 }
 export type Repo = { full_name: string; description: string | null; private: boolean; default_branch: string; pushed_at: string }
 export type Port = { sandbox_port: number; url: string }

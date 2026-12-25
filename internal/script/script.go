@@ -277,9 +277,17 @@ func Clone(fullName, branch string) string {
 	if branch != "" {
 		args = "--branch " + quote(branch) + " "
 	}
+	// It arrives in a folder of its own and .git is moved last, so half a clone
+	// from an attempt that was interrupted never looks like a finished one.
 	return b + fmt.Sprintf(`if [ -d .git ]; then echo "Already cloned"; exit 0; fi
-git clone %s-- %s .
-git log -1 --format='On %%h: %%s'
+tmp=$(mktemp -d -p "$HOME/.local/share/sandbox-studio")
+trap 'rm -rf "$tmp"' EXIT
+git clone %s-- %s "$tmp/repo"
+if [ -d .git ]; then echo "Already cloned"; exit 0; fi
+if [ -n "$(ls -A)" ]; then echo "There are already files in the project folder" >&2; exit 1; fi
+find "$tmp/repo" -mindepth 1 -maxdepth 1 ! -name .git -exec mv -t . {} +
+mv "$tmp/repo/.git" .
+git log -1 --format='On %%h: %%s' 2>/dev/null || echo "The repository is empty"
 `, args, quote("https://github.com/"+fullName+".git"))
 }
 

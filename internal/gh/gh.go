@@ -37,6 +37,7 @@ type Repo struct {
 	Private     bool      `json:"private"`
 	Default     string    `json:"default_branch"`
 	PushedAt    time.Time `json:"pushed_at"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 // Error is a failed gh call.
@@ -133,6 +134,12 @@ func (c *Client) Repos(ctx context.Context) ([]Repo, error) {
 		}
 	}
 	return out, nil
+}
+
+// Repo returns one repository.
+func (c *Client) Repo(ctx context.Context, fullName string) (Repo, error) {
+	var r Repo
+	return r, c.api(ctx, &r, "repos/"+fullName)
 }
 
 // Branches lists branch names of a repository.

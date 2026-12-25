@@ -23,7 +23,10 @@
   const rate = $derived(app.meta?.pricePerCpuHour ?? 0)
   const total = $derived((boxes ?? []).reduce((sum, b) => sum + hourly(b, rate), 0))
   const important = $derived(app.checks.filter((c) => c.state === 'missing'))
-  const active = $derived(launches.filter((l) => l.status === 'running' || (l.status === 'failed' && now - Date.parse(l.startedAt) < 3600_000)))
+  // A sandbox that is not finished is marked in the list below as well.
+  const active = $derived(
+    launches.filter((l) => l.status === 'running' || (l.status === 'failed' && (l.interrupted || now - Date.parse(l.startedAt) < 3600_000) && (!l.sandboxId || l.kind === 'prebuild' || boxes?.some((b) => b.id === l.sandboxId)))),
+  )
   const dot = (s: string) => (s === 'running' ? 'running' : s === 'stopped' ? '' : s === 'error' || s === 'failed' ? 'error' : 'busy')
 </script>
 
@@ -86,6 +89,7 @@
             {const left = $derived(b.expires ? Date.parse(b.expires) - now : null)}
             <tr>
               <td><a href="/sandboxes/{b.id}"><strong>{b.name}</strong></a><div class="hint">Created {ago(b.created_at, now)}</div>
+                {#if b.launch}<a class="hint soon" href="/launches/{b.launch}">Launch not finished</a>{/if}
                 <div class="copies"><Copy compact text={b.attach} label="Copy attach" /><Copy compact text={b.ssh} label="Copy SSH" /></div></td>
               <td><span class="status"><span class="dot {dot(b.status)}" aria-hidden="true"></span>{b.status}</span>
                 {#if claudeLabel(b)}<div class={['hint', { soon: needsYou(b) }]}>{claudeLabel(b)}{#if b.activity.claude !== 'ready'}, {ago(b.activity.claudeSince, now)}{/if}</div>{/if}</td>

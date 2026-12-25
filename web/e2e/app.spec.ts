@@ -189,6 +189,39 @@ test('deleting checks for unpushed work first', async ({ page }) => {
   await expect(row).toHaveCount(0)
 })
 
+test('an interrupted launch can continue', async ({ page }) => {
+  const at = new Date().toISOString()
+  const step = (id: string, title: string, status: string, error = '') => ({ id, title, status, error, lines: [], startedAt: at, endedAt: '0001-01-01T00:00:00Z' })
+  const launch = {
+    id: 'abc', kind: 'sandbox', name: 'halfway', sandboxId: '', repo: '', status: 'failed', startedAt: '2026-12-01T10:00:00Z', interrupted: true, needs: ['API_KEY'],
+    steps: [step('logins', 'Check your logins', 'done'), step('create', 'Create the sandbox', 'failed', 'Sandbox Studio was closed before this was finished'), step('claude', 'Apply your Claude settings', 'waiting')],
+  }
+  let sent: unknown
+  await page.route('**/api/launches', (r) => r.fulfill({ json: [launch] }))
+  await page.route('**/api/launches/abc', (r) => r.fulfill({ json: launch }))
+  await page.route('**/api/launches/abc/retry', (r) => {
+    sent = r.request().postDataJSON()
+    Object.assign(launch, { status: 'done', needs: [], sandboxId: 'sbx_0001' })
+    return r.fulfill({ json: {} })
+  })
+  await page.route('**/api/sandboxes', async (r) => {
+    const response = await r.fetch()
+    const boxes = await response.json()
+    boxes[0].launch = 'abc'
+    await r.fulfill({ response, json: boxes })
+  })
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Launch not finished' })).toBeVisible()
+  await shot(page, '07b-unfinished')
+  await page.getByRole('link', { name: /halfway/ }).click()
+  await expect(page.getByRole('heading', { name: 'halfway did not launch' })).toBeVisible()
+  await shot(page, '07c-interrupted')
+  await page.getByLabel('API_KEY').fill('secret')
+  await page.getByRole('button', { name: 'Try again from there' }).click()
+  await expect(page.getByRole('heading', { name: 'halfway is ready' })).toBeVisible()
+  expect(sent).toEqual({ env: { API_KEY: 'secret' } })
+})
+
 test('stop and start', async ({ page }) => {
   const row = page.getByRole('row').filter({ hasText: 'gopher-app' })
   await row.getByRole('button', { name: 'Stop' }).click()

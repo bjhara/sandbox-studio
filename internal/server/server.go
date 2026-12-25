@@ -91,7 +91,8 @@ func (s *Server) Handler() http.Handler {
 	on("GET /api/launches", func(*http.Request) (any, error) { return s.Engine.List(), nil })
 	on("POST /api/launches", s.launch)
 	on("GET /api/launches/{id}", s.getLaunch)
-	on("POST /api/launches/{id}/retry", func(r *http.Request) (any, error) { return nil, s.Engine.Retry(r.PathValue("id")) })
+	on("POST /api/launches/{id}/retry", s.retry)
+	on("DELETE /api/launches/{id}", func(r *http.Request) (any, error) { s.Engine.Dismiss(r.PathValue("id")); return nil, nil })
 	on("POST /api/launches/{id}/cancel", func(r *http.Request) (any, error) { s.Engine.Cancel(r.PathValue("id")); return nil, nil })
 
 	on("GET /api/sandboxes", s.sandboxes)
@@ -552,9 +553,21 @@ func (s *Server) launch(r *http.Request) (any, error) {
 func (s *Server) getLaunch(r *http.Request) (any, error) {
 	l, ok := s.Engine.Get(r.PathValue("id"))
 	if !ok {
-		return nil, &problem{http.StatusNotFound, "This launch is no longer known. The app may have been restarted."}
+		return nil, &problem{http.StatusNotFound, "This launch is no longer known."}
 	}
 	return l, nil
+}
+
+// retry continues a launch. After a restart it needs the values of environment
+// variables again.
+func (s *Server) retry(r *http.Request) (any, error) {
+	in, err := read[struct {
+		Env map[string]string `json:"env"`
+	}](r)
+	if err != nil {
+		return nil, err
+	}
+	return nil, s.Engine.Retry(r.Context(), r.PathValue("id"), in.Env)
 }
 
 type boxView struct {
@@ -566,6 +579,8 @@ type boxView struct {
 	SSH    string `json:"ssh"`
 	// Activity is what Claude is doing, as far as known.
 	Activity watch.Status `json:"activity"`
+	// Launch is the launch that stopped before the sandbox was finished.
+	Launch string `json:"launch"`
 }
 
 func (s *Server) sandboxes(r *http.Request) (any, error) {
@@ -584,7 +599,7 @@ func (s *Server) sandboxes(r *http.Request) (any, error) {
 			m.DetachKeys = spec.Default().DetachKeys
 		}
 		v := boxView{Sandbox: b, Memory: m, SSH: "ssh " + b.ID + "@sbx_cloud"}
-		v.Activity = s.Watch.Get(b.ID)
+		v.Activity, v.Launch = s.Watch.Get(b.ID), s.Engine.Unfinished(b.ID)
 		if !b.ExpiresAt.IsZero() {
 			v.Expires = &b.ExpiresAt
 		}
@@ -669,6 +684,7 @@ func (s *Server) remove(r *http.Request, id string) (any, error) {
 	if err := s.Sbx.Remove(r.Context(), id); err != nil {
 		return nil, err
 	}
+	s.Engine.Removed(id)
 	return nil, s.Store.Remember(id, nil)
 }
 

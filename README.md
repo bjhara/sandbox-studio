@@ -67,6 +67,12 @@ Press the detach keys (Ctrl+X, Ctrl+D unless you change them) to leave Claude wo
 
 When the time is up, a sandbox stops and keeps its files, unless you chose to delete it. The app sees to that while it is running. If you close it, Docker takes over, but Docker counts the full time again from the last time something was connected to the sandbox. Stop and Delete look for work that is not pushed first.
 
+## If a launch is interrupted
+
+You can close the app, or lose it, in the middle of a launch. Start it again and the launch is on the start page, with a button that continues from the step where it stopped. It does not create a second sandbox. The list marks sandboxes whose launch never finished, so you know that packages or settings may be missing.
+
+What the launch still has to do is kept in the app's folder until it is finished, but not the values of environment variables. If they are still needed, you type them again.
+
 ## What Claude is doing
 
 The list shows if Claude is working, done or needs an answer, and the browser tab counts the sandboxes that need you. Tick **Notify me** above the list to get a notification as well. It arrives while the page is open, also in a background tab.
@@ -125,7 +131,7 @@ Log in with the commands in the table above, over SSH. A login page that wants t
 
 ## Files
 
-Settings, templates (one YAML file each) and the signing key are in `%AppData%\sandbox-studio` on Windows and `~/.config/sandbox-studio` on Linux. Use `--data` for another folder and `--port` for another port. Environment variables in a template are stored as plain text.
+Settings, templates (one YAML file each) and the signing key are in `%AppData%\sandbox-studio` on Windows and `~/.config/sandbox-studio` on Linux. Use `--data` for another folder and `--port` for another port. Environment variables in a template are stored as plain text. `launches.json` holds launches that can be continued, without the values of their variables.
 
 If something goes wrong, look in `sandbox-studio.log` in the same folder, or open it from **Settings**. It holds no tokens, tasks or variable values, but it does name your sandboxes and repositories.
 

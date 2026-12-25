@@ -59,6 +59,11 @@ type State struct {
 	Scripts []string `json:"-"`
 	// FailScript makes scripts containing this text fail.
 	FailScript string `json:"failScript"`
+	// FailText replaces the last line of what a failing script says.
+	FailText string `json:"-"`
+	// Hang makes the next command that contains this text do its work, but
+	// never answer, as when the app is closed in the middle of it.
+	Hang string `json:"-"`
 }
 
 // World is a pretend cloud account that programs can be run against. With a
@@ -87,6 +92,13 @@ func New() *World {
 			{"full_name": "octo/dotfiles", "description": "", "private": false, "default_branch": "main", "pushed_at": "2026-11-02T10:00:00Z"},
 		},
 	}}
+}
+
+// Hung reports whether the command that Hang waited for has done its work.
+func (w *World) Hung() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.Hang == ""
 }
 
 func (w *World) load() error {
@@ -122,10 +134,18 @@ func (w *World) Run(ctx context.Context, c run.Cmd) (run.Result, error) {
 		return run.Result{}, ctx.Err()
 	}
 	w.mu.Lock()
-	defer w.mu.Unlock()
 	var out, errOut strings.Builder
 	name := strings.TrimSuffix(filepath.Base(c.Name), ".exe")
-	w.Calls = append(w.Calls, name+" "+strings.Join(c.Args, " "))
+	call := name + " " + strings.Join(c.Args, " ")
+	w.Calls = append(w.Calls, call)
+	if w.Hang != "" && strings.Contains(call+c.Stdin, w.Hang) {
+		w.Hang = ""
+		w.exec(name, c.Args, c.Stdin, &out, &errOut)
+		w.mu.Unlock()
+		<-ctx.Done()
+		return run.Result{}, ctx.Err()
+	}
+	defer w.mu.Unlock()
 	w.token = ""
 	for _, e := range c.Env {
 		if v, ok := strings.CutPrefix(e, "GH_TOKEN="); ok {
@@ -339,6 +359,10 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 func (w *World) script(body string, out io.Writer) int {
 	time.Sleep(w.Delay)
 	if w.FailScript != "" && strings.Contains(body, w.FailScript) {
+		if w.FailText != "" {
+			fmt.Fprintln(out, w.FailText)
+			return 1
+		}
 		fmt.Fprintln(out, "✗ Something failed:")
 		fmt.Fprintln(out, "    details about it")
 		return 1
@@ -424,9 +448,13 @@ func (w *World) gh(args []string, out, errOut io.Writer) int {
 			fmt.Fprintln(errOut, "gh: name already exists on this account (HTTP 422)")
 			return 1
 		}
-		r := map[string]any{"full_name": full, "description": value("description"), "private": value("private") == "true", "default_branch": "main", "pushed_at": time.Now().UTC()}
+		r := map[string]any{"full_name": full, "description": value("description"), "private": value("private") == "true", "default_branch": "main", "pushed_at": time.Now().UTC(), "created_at": time.Now().UTC()}
 		w.Repos = append([]map[string]any{r}, w.Repos...)
 		return emit(out, r)
+	case strings.HasPrefix(p, "repos/") && strings.Count(p, "/") == 2:
+		if i := slices.IndexFunc(w.Repos, func(r map[string]any) bool { return "repos/"+r["full_name"].(string) == p }); i >= 0 {
+			return emit(out, w.Repos[i])
+		}
 	case strings.HasSuffix(p, "/branches"):
 		return emit(out, []map[string]string{{"name": "main"}, {"name": "feature/cart"}})
 	case p == "user/ssh_signing_keys":

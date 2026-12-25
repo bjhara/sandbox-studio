@@ -118,6 +118,44 @@ func TestSetupStopsAtTheFirstError(t *testing.T) {
 	}
 }
 
+func TestCloneAfterAnInterruption(t *testing.T) {
+	home := t.TempDir()
+	setup := `set -e; git config --global user.name x; git config --global user.email x@x
+git config --global url."file://$HOME/remotes/".insteadOf https://github.com/
+git init -q -b main src; cd src; echo hi > a.txt; echo x > .hidden; mkdir "d r"; echo y > "d r/b"; git add -A; git commit -q -m one; cd ..
+git clone -q --bare src remotes/o/r.git; git init -q --bare remotes/o/empty.git; mkdir ws
+mkdir -p .local/share/sandbox-studio/tmp.half/repo/.git
+`
+	clone := func(repo string) string { return strings.ReplaceAll(Clone(repo, ""), Workspace, home+"/ws") }
+	if out, err := bash(t, home, setup); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	status := "\ncd " + home + "/ws; git status --porcelain; git remote get-url origin; ls -A \"$HOME/.local/share/sandbox-studio\""
+	for i, want := range []string{"one", "Already cloned"} {
+		out, err := bash(t, home, clone("o/r"))
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("run %d: %v\n%s", i, err, out)
+		}
+	}
+	if out, _ := bash(t, home, status); strings.Contains(out, "??") || strings.Contains(out, " D ") || !strings.Contains(out, "github.com/o/r.git") && !strings.Contains(out, "remotes/o/r.git") || strings.Count(out, "tmp.") != 1 {
+		t.Errorf("the clone is not clean:\n%s", out)
+	}
+	for _, f := range []string{"a.txt", ".hidden", "d r/b"} {
+		if _, err := os.Stat(filepath.Join(home, "ws", f)); err != nil {
+			t.Error(err)
+		}
+	}
+	if out, err := bash(t, home, "rm -rf ws; mkdir ws"+"\n"+clone("o/empty")); err != nil || !strings.Contains(out, "empty") {
+		t.Errorf("an empty repository: %v\n%s", err, out)
+	}
+	if out, err := bash(t, home, "rm -rf ws; mkdir ws; echo mine > ws/file"+"\n"+clone("o/r")); err == nil || !strings.Contains(out, "already files") {
+		t.Errorf("files of the user: %v\n%s", err, out)
+	}
+	if data, _ := os.ReadFile(filepath.Join(home, "ws/file")); string(data) != "mine\n" {
+		t.Error("a file of the user was touched")
+	}
+}
+
 func TestAttributionIsOffUnlessAsked(t *testing.T) {
 	s := spec.Default()
 	off := Claude(s, nil)
