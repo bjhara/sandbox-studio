@@ -53,6 +53,17 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - The server listens on 127.0.0.1 only and every request passes `server.Guard`. Whoever gets past it can use the user's logins, so keep both.
 - Never log or print tokens, the signing key, tasks, the values of environment variables, or output from inside a sandbox. `launches.json` follows the same rule, except that it holds the task and setup commands until the launch is finished.
 
+## Review
+
+Before you create a pull request, have a subagent review the changes. This applies to every pull request, and there is no need to ask the user first. If you cannot start one, tell the user and let them decide.
+
+1. Get `./check.sh` to pass and commit the work on its branch, so the review is about what the checks cannot find.
+2. Start a new subagent with the model `sonnet`, not a fork: it should see the code without your reasoning. Tell it what the change is meant to do, and to read this file and `git diff origin/main...HEAD`. Ask for bugs, broken rules from this file (above all Safety) and missing tests, each with file, line and how it goes wrong. It must not edit files or run real `sbx --cloud` commands.
+3. Check each finding against the code yourself. Fix the real ones, run `./check.sh` again and commit. If the fixes change more than a few lines, have the new changes reviewed too.
+4. Create the pull request. Tell the user what the review found, and which findings you did not fix and why.
+
+If you push more changes to an open pull request, have those reviewed before you push.
+
 ## Git
 
 - Work on a branch and open a pull request against `main`. It is squash-merged, so the PR title becomes the commit: imperative and without a prefix, like "Describe how to build the program".
