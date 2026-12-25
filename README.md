@@ -89,7 +89,7 @@ This only works while Sandbox Studio is running on your computer. Otherwise the 
 
 ## Blocked hosts
 
-If your Docker account blocks hosts by default, or the sandbox has rules of its own, the sandbox page lists what was blocked under **Network**, with a button to allow a host for that sandbox. It takes a few minutes before the change works. If the packages, the repository or your setup commands fail during a launch, the error names the hosts that were blocked.
+If your Docker account blocks hosts by default, or the sandbox has rules of its own, the sandbox page lists what was blocked under **Network**, with a button to allow a host for that sandbox. New attempts show up after a minute or two, and it can take five minutes before a change works. If the packages, the repository or your setup commands fail during a launch, the error names the hosts that were blocked. The app waits up to a minute and a half for Docker's log to find them.
 
 Docker only lets the rules of a sandbox be changed if it was created with at least one. The app sees to that if your account blocks hosts by default. Otherwise, and for sandboxes made earlier or elsewhere, you may have to create a new sandbox.
 

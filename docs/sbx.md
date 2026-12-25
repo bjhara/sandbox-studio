@@ -12,8 +12,11 @@ What we learned by running `sbx` 0.57.0 against real cloud sandboxes, where it i
 - Saving a snapshot took 13 seconds for a small sandbox and over a minute with a browser installed.
 
 - The time limit is not counted from the creation. Every `exec`, `cp` or open session starts it over, at most once a minute and a few seconds late. Only `ls` does not. We found no way to look into a sandbox without this.
-- `policy log SANDBOX --format json` works with `--cloud`, although `--help` does not say so. According to Docker's documentation and the program itself it prints `{"allowed": [], "blocked": []}` with `host`, `count`, `first_seen`, `last_seen`, `rule` and `reason`. **We have not seen it with a real cloud sandbox yet.**
-- `policy allow network --sandbox ID HOST` only works for sandboxes that were created with `--allow-network` or `--deny-network`, and takes a few minutes. This is also from the documentation. So the app gives sandboxes a rule when the account blocks by default.
+- `policy log SANDBOX --format json` works with `--cloud`, although `--help` does not say so. It prints `{"allowed": [], "blocked": []}` with `host` (always with a port), `count`, `first_seen`, `last_seen`, `rule` and `reason`. It is written about once a minute, so after a failure the app makes a request of its own and waits until that shows up.
+- A sandbox that is created with `--allow-network` or `--deny-network` blocks everything that its own rules do not allow, also when the account allows everything. Even `--deny-network example.com` alone blocks GitHub. `--allow-network '**'` keeps the rest open. So the app repeats what the account allows. A list of 150 rules works. We have not tried an account that blocks by default.
+- `policy allow network --sandbox ID HOST` only works for sandboxes that were created with a rule, so the app gives them one when the account blocks by default.
+- A deny rule wins over an allow rule, so it has to be removed with `policy rm network --sandbox ID --resource RULE --force`. This also removes an allow rule with the same text.
+- A running sandbox picked up changed rules after between one and five minutes. Until then `policy ls ID` shows the old ones.
 
 The app runs `exec` in running sandboxes all the time to see what Claude is doing. So it keeps the deadline itself, in `internal/watch`, and Docker's is only the fallback for when the app is closed. The app lists the sandboxes right before, since `exec` would start a stopped one and that costs money.
 

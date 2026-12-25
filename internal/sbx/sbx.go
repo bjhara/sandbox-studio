@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"regexp"
 	"slices"
@@ -373,16 +374,60 @@ func perHost(list []Attempt) []Attempt {
 	return out
 }
 
-// Allow opens a host for one sandbox. It takes a few minutes to have effect.
-func (c *Client) Allow(ctx context.Context, sandbox, host string) error {
-	_, err := c.ok(ctx, "policy", "allow", "network", "--sandbox", sandbox, host)
-	return err
+// Policy is a set of network rules. A deny rule wins over an allow rule.
+type Policy struct {
+	// Mode is what happens to other hosts: "allow-all" or "deny-all".
+	Mode  string   `json:"mode"`
+	Allow []string `json:"allow_networks"`
+	Deny  []string `json:"deny_networks"`
 }
 
-// NetworkMode returns the account's default outbound policy.
-func (c *Client) NetworkMode(ctx context.Context) (string, error) {
-	var out struct {
-		Mode string `json:"mode"`
+// Open reports whether nothing at all is blocked.
+func (p Policy) Open() bool { return p.Mode == "allow-all" && len(p.Deny) == 0 }
+
+// Policy returns the rules of a running sandbox, or those of the account if
+// sandbox is empty.
+func (c *Client) Policy(ctx context.Context, sandbox string) (Policy, error) {
+	args := []string{"policy", "ls"}
+	if sandbox != "" {
+		args = append(args, sandbox)
 	}
-	return out.Mode, c.json(ctx, &out, "policy", "ls")
+	var out Policy
+	return out, c.json(ctx, &out, args...)
+}
+
+// Allow opens a host for one sandbox and removes the rules that deny exactly
+// that host. It takes a few minutes to have effect.
+func (c *Client) Allow(ctx context.Context, sandbox, host string) error {
+	allow := func() error {
+		_, err := c.ok(ctx, "policy", "allow", "network", "--sandbox", sandbox, host)
+		return err
+	}
+	if err := allow(); err != nil {
+		return err
+	}
+	p, err := c.Policy(ctx, sandbox)
+	if err != nil {
+		return err
+	}
+	name := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		name = h
+	}
+	// These are the rules in force, so some may have been removed already.
+	for _, rule := range slices.Compact(slices.Sorted(slices.Values(p.Deny))) {
+		if rule != host && rule != name {
+			continue
+		}
+		if _, err := c.ok(ctx, "policy", "rm", "network", "--sandbox", sandbox, "--resource", rule, "--force"); err != nil {
+			return fmt.Errorf("a rule still blocks %s. If it was just removed, wait a few minutes. Otherwise it belongs to your Docker account, where you can change it on https://app.docker.com (%w)", host, err)
+		}
+		if rule == host {
+			// That removed the new rule as well.
+			if err := allow(); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
