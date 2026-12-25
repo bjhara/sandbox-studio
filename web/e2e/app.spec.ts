@@ -93,6 +93,19 @@ test('the page says when Claude needs an answer', async ({ page, context }) => {
   await other.close()
 })
 
+test('commands can be copied from the list', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const row = page.getByRole('row').filter({ hasText: 'webshop' })
+  await row.getByRole('button', { name: 'Copy attach' }).click()
+  await expect(row.getByRole('button', { name: 'Copied' })).toBeVisible()
+  const pasted = () => page.evaluate(() => navigator.clipboard.readText())
+  expect(await pasted()).toBe('sbx --cloud attach --detach-keys "ctrl-x,ctrl-d" webshop')
+  await row.getByRole('button', { name: 'Copy SSH' }).click()
+  await expect.poll(pasted).toMatch(/^ssh sbx_\w+@sbx_cloud$/)
+  await expect(page).toHaveURL(/\/$/)
+  await shot(page, '05a-copy')
+})
+
 test('an idle sandbox can be kept running', async ({ page }) => {
   let kept = false
   await page.route('**/api/sandboxes/*/keep', async (r) => {
