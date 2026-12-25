@@ -57,7 +57,9 @@ finish
 if [ "${1:-}" = --build ]; then
   version=$(git describe --tags --always --dirty)
   build() {
-    CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "dist/$3" .
+    local flags="-s -w -X main.version=$version"
+    [ "$1" != windows ] || flags+=" -H windowsgui" # it lives in the system tray, without a terminal
+    CGO_ENABLED=0 GOOS=$1 GOARCH=$2 go build -trimpath -ldflags "$flags" -o "dist/$3" .
     echo "dist/$3"
   }
   build windows amd64 sandbox-studio.exe

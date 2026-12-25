@@ -46,6 +46,7 @@ type OS struct{}
 // error; an error means the program could not be run at all.
 func (OS) Run(ctx context.Context, c Cmd) (Result, error) {
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
+	hide(cmd)
 	cmd.WaitDelay = 3 * time.Second
 	if len(c.Env) > 0 {
 		cmd.Env = append(os.Environ(), c.Env...)

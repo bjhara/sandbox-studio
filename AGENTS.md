@@ -28,6 +28,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - `internal/server`: HTTP API, access guard, browser terminals
 - `internal/sbx`, `internal/gh`: wrappers for the two programs. Read `docs/sbx.md` before changing how `sbx` is called
 - `internal/logs`: the log file
+- `internal/tray`: the icon in the system tray, and messages to the user, on Windows. The program has no terminal there, so do not rely on printed text. `icon.ico` is `web/public/favicon.svg` in seven sizes
 - `internal/watch`: looks into running sandboxes to see what Claude is doing, and stops idle ones
 - `internal/fake`: imitates `sbx` and `gh` for tests and the demo
 - `web/src`: the page. `lib/api.ts` has the types, `pages/` one file per page
