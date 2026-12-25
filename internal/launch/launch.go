@@ -165,12 +165,13 @@ func (e *Engine) planSandbox(l *Launch, entries []catalog.Entry) {
 			if err != nil {
 				return err
 			}
+			started := time.Now()
 			_, err = e.Sbx.Script(ctx, l.sandbox(), body, log)
 			if err = shorten(err); err != nil && id == "repo" && ctx.Err() == nil && limited() {
 				err = fmt.Errorf("%w. Your GitHub token for sandboxes may not include %s. Add the repository to the token on https://github.com/settings/personal-access-tokens and try again", err, l.repo())
 			}
 			if id == "packages" || id == "repo" || id == "setup" {
-				err = e.explain(ctx, l.sandbox(), err)
+				err = e.explain(ctx, l.sandbox(), started, err, log)
 			}
 			return err
 		})
@@ -299,7 +300,9 @@ func (e *Engine) createSandbox(ctx context.Context, l *Launch, entries []catalog
 	for _, v := range s.Env {
 		opts.Env = append(opts.Env, v.Key+"="+v.Value)
 	}
-	e.openHosts(ctx, &opts, entries, log)
+	if err := e.rules(ctx, &opts, entries, log); err != nil {
+		return "", err
+	}
 	id, err := e.create(ctx, l, opts, log)
 	var ce *sbx.Error
 	if opts.Snapshot != "" && errors.As(err, &ce) && ce.Code != 0 && !strings.Contains(ce.Message, "already exists") {
@@ -406,7 +409,9 @@ func (e *Engine) planPrebuild(l *Launch, entries []catalog.Entry) {
 		}
 		if id == "" {
 			opts := sbx.CreateOptions{Name: req.Spec.Name, Size: req.Spec.Size, TTL: "1h", OnTimeout: "delete"}
-			e.openHosts(ctx, &opts, entries, log)
+			if err := e.rules(ctx, &opts, entries, log); err != nil {
+				return err
+			}
 			if id, err = e.create(ctx, l, opts, log); err != nil {
 				return err
 			}
@@ -415,8 +420,9 @@ func (e *Engine) planPrebuild(l *Launch, entries []catalog.Entry) {
 		return nil
 	})
 	add("packages", "Install "+summary(entries), func(ctx context.Context, log func(string)) error {
+		started := time.Now()
 		_, err := e.Sbx.Script(ctx, l.sandbox(), script.Packages(entries), log)
-		return e.explain(ctx, l.sandbox(), shorten(err))
+		return e.explain(ctx, l.sandbox(), started, shorten(err), log)
 	})
 	add("save", "Save it as a prebuilt image", func(ctx context.Context, log func(string)) error {
 		if !l.triedAt().IsZero() {

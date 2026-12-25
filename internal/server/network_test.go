@@ -60,13 +60,13 @@ func TestBlockedHosts(t *testing.T) {
 		t.Errorf("got %s", got)
 	}
 	// Still blocked long after it was allowed, so another rule wins.
-	box.Reach("npm.example.com:443", true, time.Now().Add(6*time.Minute))
+	box.Reach("npm.example.com:443", true, time.Now().Add(8*time.Minute))
 	if got := blocked(); strings.Contains(got, "waiting") || !strings.Contains(got, "npm.example.com:443") {
 		t.Errorf("got %s", got)
 	}
 
 	box.Allow = nil
-	if code, out := r.do("POST", at, map[string]string{"host": "x.example.com"}); code != 502 || !strings.Contains(out["error"].(string), "cannot be edited") && !strings.Contains(out["error"].(string), "no network rules") {
+	if code, out := r.do("POST", at, map[string]string{"host": "x.example.com"}); code != 502 || !strings.Contains(out["error"].(string), "can only be set when it is created") {
 		t.Errorf("%d %v", code, out)
 	}
 }
@@ -86,6 +86,29 @@ func TestFailedStepsNameTheBlockedHosts(t *testing.T) {
 		if e := step(r.launch(s, ""), at).Error; e != "Something failed" {
 			t.Errorf("%s without blocked hosts: %q", at, e)
 		}
+	}
+}
+
+func TestAllowingAHostRemovesTheRuleThatBlocksIt(t *testing.T) {
+	r := newRig(t)
+	s := request("box")
+	s.Network.Deny = []string{"ads.example.com", "npm.example.com:443", "other.example.com"}
+	id := r.launch(s, "").SandboxID
+	box := r.world.Boxes[0]
+	for _, h := range []string{"ads.example.com:443", "npm.example.com:443"} {
+		if code, out := r.do("POST", "/api/sandboxes/"+id+"/network", map[string]string{"host": h}); code != 200 {
+			t.Fatal(code, out)
+		}
+		if !slices.Contains(box.Allow, h) {
+			t.Errorf("%s is not allowed: %v", h, box.Allow)
+		}
+	}
+	if !slices.Equal(box.Deny, []string{"other.example.com"}) {
+		t.Errorf("still denied: %v", box.Deny)
+	}
+	r.world.AccountDeny = []string{"evil.example.com"}
+	if code, out := r.do("POST", "/api/sandboxes/"+id+"/network", map[string]string{"host": "evil.example.com:443"}); code != 502 || !strings.Contains(out["error"].(string), "belongs to your Docker account") {
+		t.Errorf("%d %v", code, out)
 	}
 }
 
