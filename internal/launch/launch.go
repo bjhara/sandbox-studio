@@ -86,6 +86,8 @@ type Engine struct {
 
 	mu       sync.Mutex
 	launches []*Launch
+	// allowed is when the user opened a host for a sandbox, by both names.
+	allowed map[string]time.Time
 
 	// saving is held while the launches are written to disk.
 	saving sync.Mutex
@@ -165,7 +167,10 @@ func (e *Engine) planSandbox(l *Launch, entries []catalog.Entry) {
 			}
 			_, err = e.Sbx.Script(ctx, l.sandbox(), body, log)
 			if err = shorten(err); err != nil && id == "repo" && ctx.Err() == nil && limited() {
-				return fmt.Errorf("%w. Your GitHub token for sandboxes may not include %s. Add the repository to the token on https://github.com/settings/personal-access-tokens and try again", err, l.repo())
+				err = fmt.Errorf("%w. Your GitHub token for sandboxes may not include %s. Add the repository to the token on https://github.com/settings/personal-access-tokens and try again", err, l.repo())
+			}
+			if id == "packages" || id == "repo" || id == "setup" {
+				err = e.explain(ctx, l.sandbox(), err)
 			}
 			return err
 		})
@@ -294,11 +299,7 @@ func (e *Engine) createSandbox(ctx context.Context, l *Launch, entries []catalog
 	for _, v := range s.Env {
 		opts.Env = append(opts.Env, v.Key+"="+v.Value)
 	}
-	// Installers need their hosts opened when the account blocks by default.
-	if mode, err := e.Sbx.NetworkMode(ctx); err == nil && mode != "allow-all" {
-		log("Your account blocks unknown hosts, so the hosts your packages need are allowed")
-		opts.Allow = append(opts.Allow, catalog.Hosts(entries)...)
-	}
+	e.openHosts(ctx, &opts, entries, log)
 	id, err := e.create(ctx, l, opts, log)
 	var ce *sbx.Error
 	if opts.Snapshot != "" && errors.As(err, &ce) && ce.Code != 0 && !strings.Contains(ce.Message, "already exists") {
@@ -405,9 +406,7 @@ func (e *Engine) planPrebuild(l *Launch, entries []catalog.Entry) {
 		}
 		if id == "" {
 			opts := sbx.CreateOptions{Name: req.Spec.Name, Size: req.Spec.Size, TTL: "1h", OnTimeout: "delete"}
-			if mode, err := e.Sbx.NetworkMode(ctx); err == nil && mode != "allow-all" {
-				opts.Allow = catalog.Hosts(entries)
-			}
+			e.openHosts(ctx, &opts, entries, log)
 			if id, err = e.create(ctx, l, opts, log); err != nil {
 				return err
 			}
@@ -417,7 +416,7 @@ func (e *Engine) planPrebuild(l *Launch, entries []catalog.Entry) {
 	})
 	add("packages", "Install "+summary(entries), func(ctx context.Context, log func(string)) error {
 		_, err := e.Sbx.Script(ctx, l.sandbox(), script.Packages(entries), log)
-		return shorten(err)
+		return e.explain(ctx, l.sandbox(), shorten(err))
 	})
 	add("save", "Save it as a prebuilt image", func(ctx context.Context, log func(string)) error {
 		if !l.triedAt().IsZero() {

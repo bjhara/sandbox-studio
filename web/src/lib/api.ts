@@ -94,6 +94,8 @@ export type Sandbox = {
 }
 export type Repo = { full_name: string; description: string | null; private: boolean; default_branch: string; pushed_at: string }
 export type Port = { sandbox_port: number; url: string }
+export type Attempt = { host: string; count: number; last_seen: string; rule: string; reason: string }
+export type Network = { blocked: (Attempt & { waiting: boolean })[]; allowed: Attempt[] }
 export type Work = {
   repos: { path: string; branch: string; remote: boolean; uncommitted: number; unpushed: number; stashes: number }[]
   looseFiles: number

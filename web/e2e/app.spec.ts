@@ -164,6 +164,8 @@ test('save a template, prebuild it, launch from it and delete it', async ({ page
   await row.getByRole('link', { name: 'Use' }).click()
   await page.getByLabel('Repository name').fill('gopher-app')
   await page.getByLabel('Repository name').blur()
+  await page.getByText('Variables, setup commands and network').click()
+  await page.getByLabel('Block these hosts').fill('ads.example.com')
   await page.getByRole('button', { name: 'Launch' }).click()
   await expect(page.getByRole('heading', { name: 'gopher-app is ready' })).toBeVisible()
   await expect(page.getByText('Install Go 1.27')).toBeVisible()
@@ -232,6 +234,18 @@ test('stop and start', async ({ page }) => {
   await expect(row.getByRole('button', { name: 'Delete' })).toBeEnabled()
   await row.getByRole('button', { name: 'Start' }).click()
   await expect(row).toContainText('running')
+})
+
+test('a blocked host can be allowed', async ({ page }) => {
+  await page.getByRole('link', { name: 'gopher-app', exact: true }).click()
+  const line = page.getByRole('listitem').filter({ hasText: 'ads.example.com' })
+  await expect(line).toContainText('Blocked 3 times')
+  await page.getByText('1 host reached').click()
+  await expect(page.getByText('api.anthropic.com:443')).toBeVisible()
+  await shot(page, '07d-network')
+  await line.getByRole('button', { name: 'Allow' }).click()
+  await expect(line).toContainText('Allowed, wait a few minutes')
+  await expect(line.getByRole('button')).toHaveCount(0)
 })
 
 test('settings', async ({ page }) => {

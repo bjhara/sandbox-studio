@@ -12,6 +12,8 @@ What we learned by running `sbx` 0.57.0 against real cloud sandboxes, where it i
 - Saving a snapshot took 13 seconds for a small sandbox and over a minute with a browser installed.
 
 - The time limit is not counted from the creation. Every `exec`, `cp` or open session starts it over, at most once a minute and a few seconds late. Only `ls` does not. We found no way to look into a sandbox without this.
+- `policy log SANDBOX --format json` works with `--cloud`, although `--help` does not say so. According to Docker's documentation and the program itself it prints `{"allowed": [], "blocked": []}` with `host`, `count`, `first_seen`, `last_seen`, `rule` and `reason`. **We have not seen it with a real cloud sandbox yet.**
+- `policy allow network --sandbox ID HOST` only works for sandboxes that were created with `--allow-network` or `--deny-network`, and takes a few minutes. This is also from the documentation. So the app gives sandboxes a rule when the account blocks by default.
 
 The app runs `exec` in running sandboxes all the time to see what Claude is doing. So it keeps the deadline itself, in `internal/watch`, and Docker's is only the fallback for when the app is closed. The app lists the sandboxes right before, since `exec` would start a stopped one and that costs money.
 

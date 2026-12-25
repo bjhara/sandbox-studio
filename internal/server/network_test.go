@@ -1,0 +1,102 @@
+package server
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/bjhara/sandbox-studio/internal/launch"
+	"github.com/bjhara/sandbox-studio/internal/spec"
+)
+
+func TestBlockedHosts(t *testing.T) {
+	r := newRig(t)
+	r.world.NetworkMode = "deny-all"
+	id := r.launch(request("box"), "").SandboxID
+	box, at := r.world.Boxes[0], "/api/sandboxes/"+id+"/network"
+	ago := func(d time.Duration) time.Time { return time.Now().Add(-d) }
+	box.Reach("slow.example.com", true, ago(time.Hour))
+	box.Reach("npm.example.com:443", true, ago(time.Minute))
+	box.Reach("npm.example.com:443", true, ago(2*time.Minute)) // by another rule
+	box.Reach("fixed.example.com", true, ago(time.Hour))
+	box.Reach("fixed.example.com", false, ago(time.Minute))
+
+	blocked := func() string {
+		t.Helper()
+		code, out := r.do("GET", at, nil)
+		if code != 200 {
+			t.Fatal(code, out)
+		}
+		var s []string
+		for _, x := range out["blocked"].([]any) {
+			h := x.(map[string]any)
+			line := h["host"].(string)
+			if h["count"].(float64) == 6 {
+				line += " twice"
+			}
+			if h["waiting"].(bool) {
+				line += " waiting"
+			}
+			s = append(s, line)
+		}
+		return strings.Join(s, ", ")
+	}
+	if got := blocked(); got != "npm.example.com:443 twice, slow.example.com" {
+		t.Errorf("got %s", got)
+	}
+	for _, wrong := range []string{"", "--force", "**", "*.example.com", "a.com,b.com", "a b"} {
+		if code, _ := r.do("POST", at, map[string]string{"host": wrong}); code != 400 {
+			t.Errorf("%q was accepted: %d", wrong, code)
+		}
+	}
+	if code, out := r.do("POST", at, map[string]string{"host": "npm.example.com:443"}); code != 200 {
+		t.Fatal(code, out)
+	}
+	if !slices.Contains(box.Allow, "npm.example.com:443") {
+		t.Errorf("the rules are %v", box.Allow)
+	}
+	if got := blocked(); got != "npm.example.com:443 twice waiting, slow.example.com" {
+		t.Errorf("got %s", got)
+	}
+	// Still blocked long after it was allowed, so another rule wins.
+	box.Reach("npm.example.com:443", true, time.Now().Add(6*time.Minute))
+	if got := blocked(); strings.Contains(got, "waiting") || !strings.Contains(got, "npm.example.com:443") {
+		t.Errorf("got %s", got)
+	}
+
+	box.Allow = nil
+	if code, out := r.do("POST", at, map[string]string{"host": "x.example.com"}); code != 502 || !strings.Contains(out["error"].(string), "cannot be edited") && !strings.Contains(out["error"].(string), "no network rules") {
+		t.Errorf("%d %v", code, out)
+	}
+}
+
+func TestFailedStepsNameTheBlockedHosts(t *testing.T) {
+	for at, text := range map[string]string{"packages": "job() {", "repo": "git clone", "setup": "setup.sh"} {
+		r := newRig(t)
+		r.world.FailScript = text
+		s := request("box")
+		s.Packages, s.Setup = []spec.Package{{ID: "go"}}, "make"
+		s.Repo = spec.Repo{Mode: spec.RepoExisting, FullName: "octo/webshop"}
+		s.Network.Deny = []string{"proxy.example.com"}
+		if e := step(r.launch(s, ""), at).Error; !strings.HasPrefix(e, "Something failed. The network rules blocked proxy.example.com. ") {
+			t.Errorf("%s: %q", at, e)
+		}
+		s.Name, s.Network.Deny = "open", nil
+		if e := step(r.launch(s, ""), at).Error; e != "Something failed" {
+			t.Errorf("%s without blocked hosts: %q", at, e)
+		}
+	}
+}
+
+func TestRulesCanBeChangedLater(t *testing.T) {
+	r := newRig(t)
+	if r.launch(request("open"), "").Status != launch.Done || len(r.world.Boxes[0].Allow) != 0 {
+		t.Error("an account that allows everything needs no rules")
+	}
+	r.world.NetworkMode = "deny-all"
+	r.launch(request("closed"), "")
+	if code, out := r.do("POST", "/api/sandboxes/"+r.world.Boxes[1].ID+"/network", map[string]string{"host": "example.com"}); code != 200 {
+		t.Errorf("%d %v", code, out)
+	}
+}

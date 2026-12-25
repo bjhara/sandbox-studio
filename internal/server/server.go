@@ -102,6 +102,8 @@ func (s *Server) Handler() http.Handler {
 	on("POST /api/sandboxes/{id}/keep", s.box(func(_ *http.Request, id string) (any, error) { s.Watch.Touch(id); return nil, nil }))
 	on("DELETE /api/sandboxes/{id}", s.box(s.remove))
 	on("GET /api/sandboxes/{id}/work", s.box(s.work))
+	on("GET /api/sandboxes/{id}/network", s.box(func(r *http.Request, id string) (any, error) { return s.Engine.Network(r.Context(), id) }))
+	on("POST /api/sandboxes/{id}/network", s.box(s.allow))
 	on("GET /api/sandboxes/{id}/ports", s.box(func(r *http.Request, id string) (any, error) { return s.Sbx.Ports(r.Context(), id) }))
 	on("POST /api/sandboxes/{id}/ports/{port}", s.box(s.port((*sbx.Client).Publish)))
 	on("DELETE /api/sandboxes/{id}/ports/{port}", s.box(s.port((*sbx.Client).Unpublish)))
@@ -708,6 +710,22 @@ func (s *Server) work(r *http.Request, id string) (any, error) {
 		return nil, errors.New("the sandbox gave an unexpected answer about its files")
 	}
 	return v, nil
+}
+
+// oneHost has no wildcards, since the page only offers hosts that were blocked.
+var oneHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
+
+func (s *Server) allow(r *http.Request, id string) (any, error) {
+	in, err := read[struct {
+		Host string `json:"host"`
+	}](r)
+	if err != nil {
+		return nil, err
+	}
+	if !oneHost.MatchString(in.Host) {
+		return nil, bad("That is not a host name.")
+	}
+	return nil, s.Engine.Allow(r.Context(), id, in.Host)
 }
 
 func (s *Server) port(f func(*sbx.Client, context.Context, string, int) error) func(*http.Request, string) (any, error) {
