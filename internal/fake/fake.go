@@ -32,11 +32,32 @@ type Box struct {
 	// TTL is the full time limit. Like Docker, exec starts it over.
 	TTL   time.Duration `json:"ttl"`
 	Ports []int         `json:"ports,omitempty"`
+	// Allow and Deny are the rules of the sandbox itself.
+	Allow   []string  `json:"allow,omitempty"`
+	Deny    []string  `json:"deny,omitempty"`
+	Traffic []Attempt `json:"traffic,omitempty"`
 	// StoppedAt is when a sandbox that is stopping gets there.
 	StoppedAt time.Time `json:"stoppedAt"`
 	// Activity is what the watcher finds. ClaudeAt is when its state began.
 	Activity script.Activity `json:"activity"`
 	ClaudeAt time.Time       `json:"claudeAt"`
+}
+
+// Attempt is a line in the network log of a sandbox.
+type Attempt struct {
+	Blocked   bool      `json:"isBlocked"`
+	SandboxID string    `json:"sandbox_id"`
+	Host      string    `json:"host"`
+	ProxyType string    `json:"proxy_type"`
+	Rule      string    `json:"rule,omitempty"`
+	Count     int       `json:"count"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+}
+
+// Reach pretends that a program in the sandbox contacted a host.
+func (b *Box) Reach(host string, blocked bool, at time.Time) {
+	b.Traffic = append(b.Traffic, Attempt{Blocked: blocked, SandboxID: b.ID, Host: host, ProxyType: "forward", Count: 3, FirstSeen: at.UTC(), LastSeen: at.UTC()})
 }
 
 // State is the pretend cloud account.
@@ -222,6 +243,27 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 		return printJSON(boxes)
 	case "policy ls":
 		return printJSON(map[string]any{"mode": w.NetworkMode})
+	case "policy log":
+		b := w.box(args[2])
+		if b == nil {
+			return fail("sandbox '%s' not found", args[2])
+		}
+		lists := map[bool][]Attempt{true: {}, false: {}}
+		for _, a := range b.Traffic {
+			lists[a.Blocked] = append(lists[a.Blocked], a)
+		}
+		return printJSON(map[string]any{"updated_at": time.Now().UTC(), "allowed": lists[false], "blocked": lists[true]})
+	case "policy allow":
+		b := w.box(flag("--sandbox"))
+		if b == nil {
+			return fail("sandbox '%s' not found", flag("--sandbox"))
+		}
+		if len(b.Allow)+len(b.Deny) == 0 {
+			return fail("this sandbox has no network rules that can be edited")
+		}
+		b.Allow = append(b.Allow, last)
+		b.Deny = slices.DeleteFunc(b.Deny, func(h string) bool { return h == last })
+		return 0
 	case "secret ls":
 		list := []map[string]string{}
 		for _, k := range []string{"anthropic", "github"} {
@@ -292,6 +334,16 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			t := b.CreatedAt.Add(d)
 			b.ExpiresAt, b.TTL = &t, d
 		}
+		for i, a := range args {
+			switch a {
+			case "--allow-network":
+				b.Allow = append(b.Allow, args[i+1])
+			case "--deny-network":
+				b.Deny = append(b.Deny, args[i+1])
+				b.Reach(args[i+1], true, time.Now())
+			}
+		}
+		b.Reach("api.anthropic.com:443", false, time.Now())
 		if f := flag("--env-file"); f != "" {
 			data, err := os.ReadFile(f)
 			if err != nil {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -314,6 +315,67 @@ func (c *Client) SaveSnapshot(ctx context.Context, sandbox, name, description st
 // RemoveSnapshot deletes a saved template.
 func (c *Client) RemoveSnapshot(ctx context.Context, name string) error {
 	_, err := c.ok(ctx, "template", "rm", "--force", name)
+	return err
+}
+
+// Attempt is a host that something in a sandbox tried to reach.
+type Attempt struct {
+	Host     string    `json:"host"`
+	Count    int       `json:"count"`
+	LastSeen time.Time `json:"last_seen"`
+	// Rule and Reason say why it was allowed or blocked, if Docker knows.
+	Rule   string `json:"rule"`
+	Reason string `json:"reason"`
+}
+
+// Traffic is what the network rules allowed and blocked.
+type Traffic struct {
+	Allowed []Attempt `json:"allowed"`
+	Blocked []Attempt `json:"blocked"`
+}
+
+// Traffic returns the hosts a sandbox tried to reach, the latest first. The page
+// asks often, so it is kept out of the log unless it fails.
+func (c *Client) Traffic(ctx context.Context, sandbox string) (Traffic, error) {
+	var out Traffic
+	res, err := c.call(ctx, run.Cmd{Quiet: true}, "policy", "log", sandbox, "--limit", "100", "--format", "json")
+	if err != nil {
+		return out, err
+	}
+	if err := asError(res); err != nil {
+		return out, err
+	}
+	if strings.TrimSpace(res.Stdout) != "" {
+		if err := json.Unmarshal([]byte(res.Stdout), &out); err != nil {
+			return out, fmt.Errorf("could not understand the network log from sbx: %w", err)
+		}
+	}
+	out.Allowed, out.Blocked = perHost(out.Allowed), perHost(out.Blocked)
+	return out, nil
+}
+
+// perHost adds up the entries of a host, which can have one for each rule.
+func perHost(list []Attempt) []Attempt {
+	out := []Attempt{}
+	for _, a := range list {
+		i := slices.IndexFunc(out, func(x Attempt) bool { return x.Host == a.Host })
+		if i < 0 {
+			out = append(out, a)
+			continue
+		}
+		total := out[i].Count + a.Count
+		if a.LastSeen.After(out[i].LastSeen) {
+			out[i] = a
+		}
+		out[i].Count = total
+	}
+	slices.SortStableFunc(out, func(a, b Attempt) int { return b.LastSeen.Compare(a.LastSeen) })
+	return out
+}
+
+// Allow opens a host for one sandbox. It takes a few minutes to have effect.
+func (c *Client) Allow(ctx context.Context, sandbox, host string) error {
+	_, err := c.ok(ctx, "policy", "allow", "network", "--sandbox", sandbox, host)
 	return err
 }
 

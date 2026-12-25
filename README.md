@@ -87,6 +87,12 @@ A sandbox that is idle for an hour is stopped. You can choose another time, or n
 
 This only works while Sandbox Studio is running on your computer. Otherwise the sandbox runs until its time is up. Sandboxes made with version 0.1 are never stopped for being idle.
 
+## Blocked hosts
+
+If your Docker account blocks hosts by default, or the sandbox has rules of its own, the sandbox page lists what was blocked under **Network**, with a button to allow a host for that sandbox. It takes a few minutes before the change works. If the packages, the repository or your setup commands fail during a launch, the error names the hosts that were blocked.
+
+Docker only lets the rules of a sandbox be changed if it was created with at least one. The app sees to that if your account blocks hosts by default. Otherwise, and for sandboxes made earlier or elsewhere, you may have to create a new sandbox.
+
 ## Prebuilt templates
 
 **Prebuild** on the Templates page installs a template's packages in a temporary sandbox and saves the result with Docker. New sandboxes from that template then skip the installation. If you change the template's packages, the image is ignored until you rebuild it.

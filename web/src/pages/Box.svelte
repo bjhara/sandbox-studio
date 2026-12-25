@@ -2,12 +2,12 @@
   import { onMount } from 'svelte'
   import { claudeLabel, idleMinutes, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
-  import { api, get, message, type Port } from '../lib/api'
+  import { api, get, message, post, type Network, type Port } from '../lib/api'
   import { cloud, keep, loadBoxes } from '../lib/cloud.svelte'
   import Copy from '../lib/Copy.svelte'
   import Dialog from '../lib/Dialog.svelte'
-  import { duration, keyLabel } from '../lib/format'
-  import { app, go } from '../lib/state.svelte'
+  import { ago, duration, keyLabel } from '../lib/format'
+  import { app, go, poll } from '../lib/state.svelte'
   import Terminal from '../lib/Terminal.svelte'
 
   let { id }: { id: string } = $props()
@@ -46,6 +46,32 @@
       portError = message(e)
     } finally {
       portBusy = false
+    }
+  }
+
+  let network = $state<Network | null>(null)
+  let networkError = $state('')
+  let allowing = $state('')
+  $effect(() => {
+    if (running) return poll(loadNetwork, 30_000)
+  })
+  async function loadNetwork() {
+    try {
+      network = await get<Network>(`/sandboxes/${id}/network`)
+      networkError = ''
+    } catch (e) {
+      networkError = message(e)
+    }
+  }
+  async function allow(host: string) {
+    allowing = host
+    try {
+      await post(`/sandboxes/${id}/network`, { host })
+      await loadNetwork()
+    } catch (e) {
+      networkError = message(e)
+    } finally {
+      allowing = ''
     }
   }
 
@@ -146,6 +172,31 @@
         {#if portError}<p class="error" role="alert">{portError}</p>{/if}
         <p class="hint">Anyone with the address can reach it.</p>
       </section>
+      <section class="stack tight">
+        <h2>Network</h2>
+        {#if network?.blocked.length}
+          <p class="hint">These hosts were blocked by your Docker account or the rules of this sandbox. Allowing one takes a few minutes and only affects this sandbox.</p>
+          <ul>
+            {#each network.blocked as h (h.host)}
+              <li>
+                <span title={[h.rule, h.reason].filter(Boolean).join(': ') || undefined}><code>{h.host}</code><span class="hint">{h.waiting ? 'Allowed, wait a few minutes' : `Blocked ${h.count === 1 ? 'once' : `${h.count} times`}, ${ago(h.last_seen, now)}`}</span></span>
+                {#if !h.waiting}<button class="small" aria-label="Allow {h.host}" disabled={!running || Boolean(allowing)} onclick={() => allow(h.host)}>Allow</button>{/if}
+              </li>
+            {/each}
+          </ul>
+        {:else if network}
+          <p class="hint">Nothing is blocked.</p>
+        {:else if !running}
+          <p class="hint">Start the sandbox to see this.</p>
+        {/if}
+        {#if network?.allowed.length}
+          <details>
+            <summary>{network.allowed.length === 1 ? '1 host' : `${network.allowed.length} hosts`} reached</summary>
+            <ul>{#each network.allowed as h (h.host)}<li><span><code>{h.host}</code><span class="hint">{ago(h.last_seen, now)}</span></span></li>{/each}</ul>
+          </details>
+        {/if}
+        {#if networkError}<p class="error" role="alert">{networkError}</p>{/if}
+      </section>
     </aside>
   </div>
 {:else if error}
@@ -178,6 +229,12 @@
   .soon { color: var(--sand); font-weight: 600; }
   .tight { gap: 0.6rem; }
   .port { display: flex; justify-content: space-between; align-items: center; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+  li { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+  li > span { display: grid; min-width: 0; line-height: 1.35; }
+  li code { overflow-wrap: anywhere; }
+  details ul { margin-top: 0.5rem; }
+  summary { cursor: pointer; color: var(--muted); font-size: 0.88rem; }
   .publish { display: flex; gap: 0.5rem; }
   @media (max-width: 60rem) {
     .layout { grid-template-columns: minmax(0, 1fr); height: auto; }
