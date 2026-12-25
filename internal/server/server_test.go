@@ -125,7 +125,7 @@ func (r *rig) launch(s spec.Spec, template string) *launch.Launch {
 
 func (r *rig) wait(id string) *launch.Launch {
 	r.t.Helper()
-	for range 500 {
+	for end := time.Now().Add(20 * time.Second); time.Now().Before(end); {
 		if l, ok := r.app.Engine.Get(id); ok && l.Status != launch.Running {
 			return l
 		}

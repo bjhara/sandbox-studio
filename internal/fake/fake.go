@@ -5,6 +5,7 @@ package fake
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -85,6 +86,11 @@ type State struct {
 	// Hang makes the next command that contains this text do its work, but
 	// never answer, as when the app is closed in the middle of it.
 	Hang string `json:"-"`
+	// AccountAllow and AccountDeny are the network rules of the account.
+	AccountAllow []string `json:"accountAllow,omitempty"`
+	AccountDeny  []string `json:"accountDeny,omitempty"`
+	// LogDelay is how long it takes before the network log shows something.
+	LogDelay time.Duration `json:"-"`
 }
 
 // World is a pretend cloud account that programs can be run against. With a
@@ -149,6 +155,30 @@ func (w *World) Save() error {
 	return os.Rename(tmp, w.Path)
 }
 
+// lock keeps other processes away from Path until the returned function is
+// called. Otherwise two commands at once would undo each other's changes.
+func (w *World) lock() (unlock func()) {
+	if w.Path == "" {
+		return func() {}
+	}
+	name := w.Path + ".lock"
+	for {
+		f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			_ = f.Close()
+			return func() { _ = os.Remove(name) }
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return func() {}
+		}
+		// A command that was killed leaves its lock behind.
+		if i, err := os.Stat(name); err == nil && time.Since(i.ModTime()) > 5*time.Second {
+			_ = os.Remove(name)
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 // Run implements run.Runner.
 func (w *World) Run(ctx context.Context, c run.Cmd) (run.Result, error) {
 	if ctx.Err() != nil {
@@ -184,14 +214,15 @@ func (w *World) Run(ctx context.Context, c run.Cmd) (run.Result, error) {
 
 // Main runs one command the way a real program would.
 func (w *World) Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if err := w.load(); err != nil {
-		fmt.Fprintln(stderr, "error:", err)
-		return 1
-	}
 	var input string
 	if slices.Contains(args, "-s") || slices.Contains(args, "set") {
 		data, _ := io.ReadAll(stdin)
 		input = string(data)
+	}
+	defer w.lock()()
+	if err := w.load(); err != nil {
+		fmt.Fprintln(stderr, "error:", err)
+		return 1
 	}
 	w.token = os.Getenv("GH_TOKEN")
 	code := w.exec(args[0], args[1:], input, stdout, stderr)
@@ -242,7 +273,15 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 		}
 		return printJSON(boxes)
 	case "policy ls":
-		return printJSON(map[string]any{"mode": w.NetworkMode})
+		mode, allow, deny := w.NetworkMode, w.AccountAllow, w.AccountDeny
+		if args[2] != "--format" {
+			b := w.box(args[2])
+			if b == nil {
+				return fail("sandbox '%s' not found", args[2])
+			}
+			mode, allow, deny = w.policy(b)
+		}
+		return printJSON(map[string]any{"mode": mode, "allow_networks": allow, "deny_networks": deny, "http": []string{}})
 	case "policy log":
 		b := w.box(args[2])
 		if b == nil {
@@ -250,7 +289,9 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 		}
 		lists := map[bool][]Attempt{true: {}, false: {}}
 		for _, a := range b.Traffic {
-			lists[a.Blocked] = append(lists[a.Blocked], a)
+			if w.LogDelay == 0 || time.Since(a.LastSeen) > w.LogDelay {
+				lists[a.Blocked] = append(lists[a.Blocked], a)
+			}
 		}
 		return printJSON(map[string]any{"updated_at": time.Now().UTC(), "allowed": lists[false], "blocked": lists[true]})
 	case "policy allow":
@@ -259,10 +300,23 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			return fail("sandbox '%s' not found", flag("--sandbox"))
 		}
 		if len(b.Allow)+len(b.Deny) == 0 {
-			return fail("this sandbox has no network rules that can be edited")
+			return fail("cloud network policy %q: this account's network policy is in Docker governance, where this sandbox's own rules can only be set when it is created; manage your policies at https://app.docker.com", b.ID)
 		}
 		b.Allow = append(b.Allow, last)
-		b.Deny = slices.DeleteFunc(b.Deny, func(h string) bool { return h == last })
+		return 0
+	case "policy rm":
+		b, rule := w.box(flag("--sandbox")), flag("--resource")
+		if b == nil {
+			return fail("sandbox '%s' not found", flag("--sandbox"))
+		}
+		if !slices.Contains(args, "--force") {
+			return fail("stdin is not a terminal; run the command in an interactive terminal to confirm removal")
+		}
+		if !slices.Contains(b.Allow, rule) && !slices.Contains(b.Deny, rule) {
+			return fail("no allow or deny rule matches %s", rule)
+		}
+		same := func(h string) bool { return h == rule }
+		b.Allow, b.Deny = slices.DeleteFunc(b.Allow, same), slices.DeleteFunc(b.Deny, same)
 		return 0
 	case "secret ls":
 		list := []map[string]string{}
@@ -377,6 +431,11 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 			a.Age = int(time.Since(b.ClaudeAt).Seconds())
 			return emit(out, a)
 		}
+		if stdin == script.Knock {
+			b.Reach(script.KnockHost+":443", false, time.Now())
+			fmt.Fprintln(out, time.Now().UTC().Format(time.RFC3339))
+			return 0
+		}
 		w.Scripts = append(w.Scripts, stdin)
 		return w.script(stdin, out)
 	case "stop", "ttl", "rm":
@@ -440,6 +499,7 @@ func (w *World) script(body string, out io.Writer) int {
 
 // SetClaude changes what Claude is doing in a sandbox.
 func (w *World) SetClaude(ref, state string) error {
+	defer w.lock()()
 	if err := w.load(); err != nil {
 		return err
 	}
@@ -449,6 +509,19 @@ func (w *World) SetClaude(ref, state string) error {
 	}
 	b.Activity.Claude, b.ClaudeAt = state, time.Now()
 	return w.Save()
+}
+
+// policy returns the rules that apply in a sandbox. Its own rules replace what
+// the account allows, as Docker does it.
+func (w *World) policy(b *Box) (mode string, allow, deny []string) {
+	deny = slices.Concat(b.Deny, w.AccountDeny)
+	switch {
+	case len(b.Allow)+len(b.Deny) == 0:
+		return w.NetworkMode, w.AccountAllow, deny
+	case slices.Contains(b.Allow, "**"):
+		return "allow-all", b.Allow, deny
+	}
+	return "deny-all", b.Allow, deny
 }
 
 func (w *World) box(ref string) *Box {

@@ -134,8 +134,11 @@ func (w *Watcher) Check(ctx context.Context) error {
 		}
 		if b.Status != "running" {
 			w.mu.Lock()
-			now[b.ID] = Status{WasIdle: w.idled[b.ID], stopped: true}
+			idled := w.idled[b.ID]
 			w.mu.Unlock()
+			mu.Lock()
+			now[b.ID] = Status{WasIdle: idled, stopped: true}
+			mu.Unlock()
 			// The countdown pauses. It is taken from Docker when it goes on.
 			if err := w.Store.SetDeadline(b.ID, time.Time{}); err != nil {
 				w.Log.Error("could not save a deadline", "name", b.Name, "error", err)

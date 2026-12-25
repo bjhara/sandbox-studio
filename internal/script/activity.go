@@ -90,3 +90,10 @@ EOF_SEEN
 read -r _ load _ < /proc/loadavg
 printf '{"claude":"%s","age":%d,"typed":%d,"editor":%s,"load":%s}\n' "$claude" "$((now - at))" "$typed" "$editor" "$load"
 `
+
+// KnockHost is a host that every sandbox may reach.
+const KnockHost = "api.anthropic.com"
+
+// Knock prints the time in the sandbox and then contacts KnockHost, which leaves
+// a line in the network log.
+const Knock = `date -u +%Y-%m-%dT%H:%M:%SZ; curl -s -m 10 -o /dev/null https://` + KnockHost + ` || true`

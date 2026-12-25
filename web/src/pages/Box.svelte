@@ -185,7 +185,7 @@
             {/each}
           </ul>
         {:else if network}
-          <p class="hint">Nothing is blocked.</p>
+          <p class="hint">Nothing was blocked. It takes a minute or two before something new shows up here.</p>
         {:else if !running}
           <p class="hint">Start the sandbox to see this.</p>
         {/if}
