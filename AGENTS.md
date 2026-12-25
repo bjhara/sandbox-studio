@@ -6,7 +6,7 @@ A local web page that launches Docker cloud sandboxes for Claude Code. One Go pr
 
 ```bash
 ./setup.sh                                       # once per clone
-./check.sh                                       # every check, about 20 s; must pass before you are done
+./check.sh                                       # every check, about 45 s; must pass before you are done
 go test ./internal/server -run TestTemplates     # one Go test
 cd web && npx vitest run src/lib/format.test.ts  # one unit test file
 cd web && npx playwright test -g 'packages bring'  # one browser test; run `npm run build` first
