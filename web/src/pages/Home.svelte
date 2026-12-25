@@ -4,6 +4,7 @@
   import { claudeLabel, hourly, idleMinutes, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
   import { cloud, keep, loadBoxes, notices, setNotices } from '../lib/cloud.svelte'
+  import Copy from '../lib/Copy.svelte'
   import { ago, dollars, duration, packageNames } from '../lib/format'
   import Logins from '../lib/Logins.svelte'
   import { app, poll } from '../lib/state.svelte'
@@ -84,7 +85,8 @@
             {const idle = $derived(idleMinutes(b, now))}
             {const left = $derived(b.expires ? Date.parse(b.expires) - now : null)}
             <tr>
-              <td><a href="/sandboxes/{b.id}"><strong>{b.name}</strong></a><div class="hint">Created {ago(b.created_at, now)}</div></td>
+              <td><a href="/sandboxes/{b.id}"><strong>{b.name}</strong></a><div class="hint">Created {ago(b.created_at, now)}</div>
+                <div class="copies"><Copy compact text={b.attach} label="Copy attach" /><Copy compact text={b.ssh} label="Copy SSH" /></div></td>
               <td><span class="status"><span class="dot {dot(b.status)}" aria-hidden="true"></span>{b.status}</span>
                 {#if claudeLabel(b)}<div class={['hint', { soon: needsYou(b) }]}>{claudeLabel(b)}{#if b.activity.claude !== 'ready'}, {ago(b.activity.claudeSince, now)}{/if}</div>{/if}</td>
               <td>{#if b.repo}<a href="https://github.com/{b.repo}" target="_blank" rel="noreferrer">{b.repo}</a>{:else}<span class="muted">–</span>{/if}</td>
@@ -122,6 +124,7 @@
   tbody tr { border-top: 1px solid var(--line); }
   .status { display: inline-flex; align-items: center; gap: 0.5rem; }
   .notify { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 400; color: var(--muted); }
+  .copies { display: flex; flex-wrap: wrap; gap: 0 0.9rem; }
   .size { white-space: nowrap; }
   .idle { font-size: 0.9rem; font-weight: 400; color: var(--sand); }
   .soon { color: var(--sand); font-weight: 600; }
