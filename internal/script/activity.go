@@ -16,9 +16,16 @@ const (
 // never fails, so it cannot get in Claude's way. A session that ends without
 // getting a task changes nothing: the image runs a short one of its own when a
 // sandbox is made.
+//
+// When Claude ends its turn, Claude Code lists what still runs in the background.
+// With a subagent or workflow among it Claude is not done: it goes on when that
+// has finished, and then ends its turn once more. Shells do not count, or a
+// forgotten web server would keep the sandbox running. Quotes inside texts are
+// escaped in JSON, so the pattern cannot match what somebody wrote.
 const stateScript = `#!/bin/sh
 f="$HOME/.config/sandbox-studio/state"
 [ "$1" = ended ] && grep -q "^ready " "$f" 2>/dev/null && exit 0
+[ "$1" = done ] && grep -Eq '"type": *"(subagent|workflow)"' && set -- working
 printf '%s %s\n' "$1" "$(date +%s)" > "$f.$$" 2>/dev/null && mv -f "$f.$$" "$f"
 exit 0
 `

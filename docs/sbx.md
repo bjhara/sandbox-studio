@@ -31,5 +31,6 @@ Inside a sandbox:
 - Claude reads `/etc/claude-code/managed-settings.json`, which wins over settings in the repository. This is how attribution is turned off.
 - The image runs a short Claude session of its own right after the sandbox is made. It can still be running when the app installs its hooks.
 - Hooks in the managed settings note what Claude is doing in `~/.config/sandbox-studio/state`. After a permission is given, the state stays `waiting` until the tool has finished, because no hook tells about the answer.
+- The `Stop` hook also runs when Claude ends its turn while subagents go on in the background. Its input lists them in `background_tasks`. When they finish or are killed, Claude gets another turn and `Stop` runs again. The input of `Interrupt` has no such list, so after Esc the state is `done` until a subagent finishes its next tool. Tried with Claude Code 2.1.358.
 - Every `exec -it` has terminals of its own, so `/dev/pts` does not list the others. They are found through `/proc/*/fd/0`.
 - The image has a `CLAUDE.md` in `/home/agent`, above the workspace. By default Claude Code then ignores an `AGENTS.md` in the repository, so the managed settings tell it to read both.
