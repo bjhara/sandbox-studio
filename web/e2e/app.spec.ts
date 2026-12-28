@@ -33,7 +33,6 @@ test('launch from a template with an existing repository', async ({ page, contex
   await shot(page, '02-new')
   await page.getByRole('button', { name: 'Launch' }).click()
   await expect(page.getByRole('heading', { name: 'Launching webshop' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Copy attach' })).toBeHidden()
   await shot(page, '03-launching')
   await expect(page.getByRole('heading', { name: 'webshop is ready' })).toBeVisible()
   await expect(page.getByText('✓ Claude attribution is off')).toBeVisible()
@@ -61,6 +60,29 @@ test('launch from a template with an existing repository', async ({ page, contex
   await page.getByRole('button', { name: 'Open port' }).click()
   await expect(page.getByRole('link', { name: 'Port 3000' })).toBeVisible()
   await shot(page, '05-sandbox')
+})
+
+test('the attach command is offered when it cannot get in the way of the first task', async ({ page }) => {
+  const [box] = await (await page.request.get('/api/sandboxes')).json()
+  const step = (id: string, status: string) => ({ id, title: id, status, error: '', lines: [], startedAt: box.created_at, endedAt: box.created_at })
+  const open = async (kind: string, status: string, ...steps: object[]) => {
+    await page.route('**/api/launches/pretend', (r) =>
+      r.fulfill({ json: { id: 'pretend', kind, name: 'pretend', sandboxId: box.id, repo: '', status, steps, startedAt: box.created_at, interrupted: false, needs: [] } }))
+    const listed = page.waitForResponse('**/api/sandboxes')
+    await page.goto('/launches/pretend')
+    await listed
+    await expect(page.getByRole('listitem').first()).toBeVisible()
+    await page.waitForTimeout(200)
+    const shown = await page.getByRole('button', { name: 'Copy attach' }).isVisible()
+    await page.unroute('**/api/launches/pretend')
+    return shown
+  }
+  expect(await open('sandbox', 'done', step('prompt', 'done')), 'finished').toBe(true)
+  expect(await open('sandbox', 'warning', step('packages', 'warning'), step('prompt', 'done')), 'with a problem').toBe(true)
+  expect(await open('sandbox', 'failed', step('repo', 'failed')), 'failed without a task').toBe(true)
+  expect(await open('sandbox', 'failed', step('repo', 'failed'), step('prompt', 'waiting')), 'the task is still to come').toBe(false)
+  expect(await open('sandbox', 'running', step('repo', 'running')), 'running').toBe(false)
+  expect(await open('prebuild', 'done', step('packages', 'done')), 'a prebuild').toBe(false)
 })
 
 test('the page says when Claude needs an answer', async ({ page, context }) => {

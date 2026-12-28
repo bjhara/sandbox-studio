@@ -47,8 +47,12 @@
   }
 
   const box = $derived(launch?.kind === 'sandbox')
-  // Attaching opens Claude, and a launch cannot give the first task after that.
-  const attach = $derived(launch && launch.status !== 'running' ? cloud.boxes?.find((b) => b.id === launch?.sandboxId)?.attach : undefined)
+  // Attaching opens Claude, and a launch cannot give the first task after that,
+  // not even when it is tried again.
+  const attach = $derived.by(() => {
+    if (!launch || launch.status === 'running' || launch.steps.some((s) => s.id === 'prompt' && s.status !== 'done')) return ''
+    return cloud.boxes?.find((b) => b.id === launch?.sandboxId)?.attach
+  })
   const title = $derived.by(() => {
     if (!launch) return 'Launch'
     const n = launch.name
