@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, ApiError, get, message, post, type Launch } from '../lib/api'
+  import { cloud, loadBoxes } from '../lib/cloud.svelte'
+  import Copy from '../lib/Copy.svelte'
   import { seconds } from '../lib/format'
   import { go, poll } from '../lib/state.svelte'
 
@@ -17,6 +19,7 @@
     try {
       launch = await get<Launch>('/launches/' + id)
       error = ''
+      if (launch.sandboxId && launch.status !== 'running') void loadBoxes()
     } catch (e) {
       error = message(e)
       gone = e instanceof ApiError && e.status === 404
@@ -44,6 +47,12 @@
   }
 
   const box = $derived(launch?.kind === 'sandbox')
+  // Attaching opens Claude, and a launch cannot give the first task after that,
+  // not even when it is tried again.
+  const attach = $derived.by(() => {
+    if (!launch || launch.status === 'running' || launch.steps.some((s) => s.id === 'prompt' && s.status !== 'done')) return ''
+    return cloud.boxes?.find((b) => b.id === launch?.sandboxId)?.attach
+  })
   const title = $derived.by(() => {
     if (!launch) return 'Launch'
     const n = launch.name
@@ -60,6 +69,7 @@
       {#if launch.status === 'running'}<button onclick={() => act('cancel')}>Cancel</button>{/if}
       {#if launch.status === 'failed'}<button class="plain" onclick={dismiss}>Dismiss</button>{/if}
       {#if (launch.status === 'failed' || launch.status === 'warning') && !launch.needs.length}<button onclick={() => act('retry')}>Try again from there</button>{/if}
+      {#if box && attach}<Copy look="button" text={attach} label="Copy attach" />{/if}
       {#if box && launch.sandboxId && launch.status !== 'running'}<a class="button primary" href="/sandboxes/{launch.sandboxId}">Open sandbox</a>{/if}
       {#if !box && launch.status === 'done'}<a class="button primary" href="/templates">Back to templates</a>{/if}
     </div>

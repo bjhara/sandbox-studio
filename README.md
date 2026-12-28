@@ -63,7 +63,7 @@ or paste the public key from **Settings** on [GitHub's key page](https://github.
 
 ## Leaving and coming back
 
-Press the detach keys (Ctrl+X, Ctrl+D unless you change them) to leave Claude working. Closing the browser tab does the same. Each sandbox page has the command for attaching from your own terminal, an SSH address and a VS Code link. The commands can also be copied from the list on the start page.
+Press the detach keys (Ctrl+X, Ctrl+D unless you change them) to leave Claude working. Closing the browser tab does the same. Each sandbox page has the command for attaching from your own terminal, an SSH address and a VS Code link. The commands can also be copied from the list on the start page, and the one for attaching from the launch page when the launch is finished.
 
 When the time is up, a sandbox stops and keeps its files, unless you chose to delete it. The app sees to that while it is running. If you close it, Docker takes over, but Docker counts the full time again from the last time something was connected to the sandbox. Stop and Delete look for work that is not pushed first.
 
