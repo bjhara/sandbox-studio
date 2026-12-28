@@ -62,18 +62,21 @@ func TestClaudeIsNotDoneWhileSubagentsWork(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(conf, "claude-state"), []byte(stateScript), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for name, tt := range map[string]struct{ state, input, want string }{
-		"a subagent": {ClaudeDone, `{"background_tasks":[{"id":"a1","type":"subagent","status":"running","agent_type":"Explore"}]}`, ClaudeWorking},
-		"a workflow": {ClaudeDone, `{"background_tasks": [{"id": "w1", "type": "workflow", "status": "running"}]}`, ClaudeWorking},
-		"one of several": {ClaudeDone,
+	for name, tt := range map[string]struct{ before, state, input, want string }{
+		"a subagent": {ClaudeWorking, ClaudeDone, `{"background_tasks":[{"id":"a1","type":"subagent","status":"running","agent_type":"Explore"}]}`, ClaudeWorking},
+		"a workflow": {ClaudeWorking, ClaudeDone, `{"background_tasks": [{"id": "w1", "type": "workflow", "status": "running"}]}`, ClaudeWorking},
+		"one of several": {ClaudeWorking, ClaudeDone,
 			`{"background_tasks":[{"id":"b1","type":"shell","command":"npm run dev"},{"id":"a1","type":"subagent"}]}`, ClaudeWorking},
-		"only a shell":    {ClaudeDone, `{"background_tasks":[{"id":"b1","type":"shell","command":"npm run dev"}]}`, ClaudeDone},
-		"nothing":         {ClaudeDone, `{"background_tasks":[]}`, ClaudeDone},
-		"an interruption": {ClaudeDone, `{"hook_event_name":"Interrupt","source":"user"}`, ClaudeDone},
-		"only words":      {ClaudeDone, `{"last_assistant_message":"use \"type\":\"subagent\"","background_tasks":[]}`, ClaudeDone},
-		"an error":        {ClaudeFailed, `{"background_tasks":[{"id":"a1","type":"subagent"}]}`, ClaudeFailed},
+		"only a shell":                    {ClaudeWorking, ClaudeDone, `{"background_tasks":[{"id":"b1","type":"shell","command":"npm run dev"}]}`, ClaudeDone},
+		"nothing":                         {ClaudeWorking, ClaudeDone, `{"background_tasks":[]}`, ClaudeDone},
+		"an interruption":                 {ClaudeWorking, ClaudeDone, `{"hook_event_name":"Interrupt","source":"user"}`, ClaudeDone},
+		"only words":                      {ClaudeWorking, ClaudeDone, `{"last_assistant_message":"use \"type\":\"subagent\"","background_tasks":[]}`, ClaudeDone},
+		"an error":                        {ClaudeWorking, ClaudeFailed, `{"background_tasks":[{"id":"a1","type":"subagent"}]}`, ClaudeFailed},
+		"a subagent that needs an answer": {ClaudeWaiting, ClaudeDone, `{"background_tasks":[{"id":"a1","type":"subagent"}]}`, ClaudeWaiting},
+		"an answer nobody needs any more": {ClaudeWaiting, ClaudeDone, `{"background_tasks":[]}`, ClaudeDone},
 	} {
-		script := "\"$HOME/.config/sandbox-studio/claude-state\" " + tt.state + " <<'EOF_IN'\n" + tt.input + "\nEOF_IN\n"
+		s := `"$HOME/.config/sandbox-studio/claude-state" `
+		script := s + tt.before + "\n" + s + tt.state + " <<'EOF_IN'\n" + tt.input + "\nEOF_IN\n"
 		if out, err := bash(t, home, script); err != nil || out != "" {
 			t.Fatalf("%s: %v %q", name, err, out)
 		}
