@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api, ApiError, get, message, post, type Launch } from '../lib/api'
-  import { cloud, loadBoxes } from '../lib/cloud.svelte'
+  import { cloud, holdClaude, loadBoxes } from '../lib/cloud.svelte'
   import Copy from '../lib/Copy.svelte'
   import { seconds } from '../lib/format'
   import { go, poll } from '../lib/state.svelte'
@@ -50,8 +50,8 @@
   // Attaching opens Claude, and a launch cannot give the first task after that,
   // not even when it is tried again.
   const attach = $derived.by(() => {
-    if (!launch || launch.status === 'running' || launch.steps.some((s) => s.id === 'prompt' && s.status !== 'done')) return ''
-    return cloud.boxes?.find((b) => b.id === launch?.sandboxId)?.attach
+    const b = cloud.boxes?.find((b) => b.id === launch?.sandboxId)
+    return b && launch?.status !== 'running' && !holdClaude(b) ? b.attach : ''
   })
   const title = $derived.by(() => {
     if (!launch) return 'Launch'

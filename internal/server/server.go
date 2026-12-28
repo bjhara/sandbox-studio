@@ -604,7 +604,7 @@ func (s *Server) sandboxes(r *http.Request) (any, error) {
 		}
 		v := boxView{Sandbox: b, Memory: m, SSH: "ssh " + b.ID + "@sbx_cloud"}
 		v.Activity, v.Launch = s.Watch.Get(b.ID), s.Engine.Unfinished(b.ID)
-		v.Task = s.Engine.TaskWaiting(b.ID)
+		v.Task = s.Engine.TaskWaiting(b, ok)
 		if !b.ExpiresAt.IsZero() {
 			v.Expires = &b.ExpiresAt
 		}

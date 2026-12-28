@@ -251,26 +251,36 @@ func TestForgettingLaunches(t *testing.T) {
 	}
 }
 
+// task is the launch that the list says has yet to give Claude its first task.
+func (r *rig) task() any {
+	r.t.Helper()
+	_, out := r.do("GET", "/api/sandboxes", nil)
+	return out["list"].([]any)[0].(map[string]any)["task"]
+}
+
 func TestTheListSaysWhenTheFirstTaskIsStillToCome(t *testing.T) {
-	r := newRig(t)
-	task := func() any {
-		_, out := r.do("GET", "/api/sandboxes", nil)
-		return out["list"].([]any)[0].(map[string]any)["task"]
-	}
-	s := busySpec()
-	id := r.hang(s, "packages", "job() {")
-	if got := task(); got != id {
-		t.Errorf("during the launch: %v", got)
-	}
-	r = r.restart()
-	if got := task(); got != id {
-		t.Errorf("after a restart: %v", got)
-	}
-	if l := r.retry(id, nil); l.Status != launch.Done {
-		t.Fatalf("the launch is %s", l.Status)
-	}
-	if got := task(); got != "" {
-		t.Errorf("the task was given: %v", got)
+	for at, text := range map[string]string{"create": "--name shop", "packages": "job() {"} {
+		t.Run(at, func(t *testing.T) {
+			r := newRig(t)
+			id := r.hang(busySpec(), at, text)
+			if got := r.task(); got != id {
+				t.Errorf("during the launch: %v", got)
+			}
+			r = r.restart()
+			if got := r.task(); got != id {
+				t.Errorf("after a restart: %v", got)
+			}
+			var env map[string]string
+			if at == "create" {
+				env = map[string]string{"API_KEY": "x"}
+			}
+			if l := r.retry(id, env); l.Status != launch.Done {
+				t.Fatalf("the launch is %s", l.Status)
+			}
+			if got := r.task(); got != "" {
+				t.Errorf("the task was given: %v", got)
+			}
+		})
 	}
 }
 
@@ -283,11 +293,46 @@ func TestATaskThatCouldNotBeGivenIsStillToCome(t *testing.T) {
 	if l.Status != launch.Warning {
 		t.Fatalf("the launch is %s", l.Status)
 	}
-	if got := r.app.Engine.TaskWaiting(l.SandboxID); got != l.ID {
-		t.Errorf("got %q", got)
+	if got := r.task(); got != l.ID {
+		t.Errorf("got %v", got)
 	}
 	r.app.Engine.Dismiss(l.ID)
-	if got := r.app.Engine.TaskWaiting(l.SandboxID); got != "" {
-		t.Errorf("the launch is forgotten, got %q", got)
+	if got := r.task(); got != "" {
+		t.Errorf("the launch is forgotten, got %v", got)
+	}
+}
+
+func TestTheFirstTaskIsGivenOnce(t *testing.T) {
+	r := newRig(t)
+	r.world.FailScript = "setup.sh"
+	l := r.launch(busySpec(), "")
+	if l.Status != launch.Warning || step(l, "prompt").Status != launch.Done {
+		t.Fatalf("%s %+v", l.Status, step(l, "prompt"))
+	}
+	r.world.FailScript, r.world.Hang = "", "setup.sh"
+	if code, out := r.do("POST", "/api/launches/"+l.ID+"/retry", map[string]any{}); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	r.stuck(l.ID, "setup")
+	if got := r.task(); got != "" {
+		t.Errorf("Claude already has its task, got %v", got)
+	}
+	r = r.restart()
+	if l = r.retry(l.ID, nil); l.Status != launch.Done || step(l, "prompt").Status != launch.Done {
+		t.Errorf("%s %+v", l.Status, step(l, "prompt"))
+	}
+	if len(r.prompts) != 0 {
+		t.Error("the task was given again")
+	}
+}
+
+func TestAnotherSandboxWithTheSameNameHasNoTaskToCome(t *testing.T) {
+	r := newRig(t)
+	r.hang(busySpec(), "create", "--name shop")
+	r.world.Boxes = nil // the request never reached Docker
+	r = r.restart()
+	r.launch(request("shop"), "")
+	if got := r.task(); got != "" {
+		t.Errorf("got %v", got)
 	}
 }

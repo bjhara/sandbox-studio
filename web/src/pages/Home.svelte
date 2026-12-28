@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { get, type Launch, type Template } from '../lib/api'
-  import { awaitsTask, claudeLabel, hourly, idleMinutes, needsYou } from '../lib/activity'
+  import { claudeLabel, hourly, idleMinutes, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
-  import { cloud, keep, loadBoxes, notices, setNotices } from '../lib/cloud.svelte'
+  import { cloud, holdClaude, keep, loadBoxes, notices, setNotices } from '../lib/cloud.svelte'
   import Copy from '../lib/Copy.svelte'
   import { ago, dollars, duration, packageNames } from '../lib/format'
   import Logins from '../lib/Logins.svelte'
@@ -90,7 +90,7 @@
             <tr>
               <td><a href="/sandboxes/{b.id}"><strong>{b.name}</strong></a><div class="hint">Created {ago(b.created_at, now)}</div>
                 {#if b.launch}<a class="hint soon" href="/launches/{b.launch}">Launch not finished</a>{/if}
-                <div class="copies">{#if !awaitsTask(b)}<Copy look="link" text={b.attach} label="Copy attach" />{/if}<Copy look="link" text={b.ssh} label="Copy SSH" /></div></td>
+                <div class="copies">{#if !holdClaude(b)}<Copy look="link" text={b.attach} label="Copy attach" />{/if}<Copy look="link" text={b.ssh} label="Copy SSH" /></div></td>
               <td><span class="status"><span class="dot {dot(b.status)}" aria-hidden="true"></span>{b.status}</span>
                 {#if claudeLabel(b)}<div class={['hint', { soon: needsYou(b) }]}>{claudeLabel(b)}{#if b.activity.claude !== 'ready'}, {ago(b.activity.claudeSince, now)}{/if}</div>{/if}</td>
               <td>{#if b.repo}<a href="https://github.com/{b.repo}" target="_blank" rel="noreferrer">{b.repo}</a>{:else}<span class="muted">–</span>{/if}</td>

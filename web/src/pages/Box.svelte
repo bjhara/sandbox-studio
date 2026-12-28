@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { awaitsTask, claudeLabel, idleMinutes, needsYou } from '../lib/activity'
+  import { claudeLabel, idleMinutes, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
   import { api, get, message, post, type Network, type Port } from '../lib/api'
-  import { cloud, keep, loadBoxes } from '../lib/cloud.svelte'
+  import { cloud, holdClaude, keep, loadBoxes, opened } from '../lib/cloud.svelte'
   import Copy from '../lib/Copy.svelte'
   import Dialog from '../lib/Dialog.svelte'
   import { ago, duration, keyLabel } from '../lib/format'
@@ -20,8 +20,7 @@
   let shells = $state<number[]>([])
   let tab = $state<number>(0) // 0 is Claude, others are shells
   let next = 1
-  let anyway = $state(false)
-  const held = $derived(box && !anyway && awaitsTask(box))
+  const held = $derived(box && holdClaude(box))
   let ports = $state<Port[]>([])
   let port = $state('')
   let portError = $state('')
@@ -31,6 +30,9 @@
   onMount(() => void loadBoxes().then(() => (fresh = true)))
 
   const running = $derived(box?.status === 'running')
+  $effect(() => {
+    if (running && !held) opened.add(id)
+  })
   $effect(() => {
     if (running) void loadPorts()
   })
@@ -140,7 +142,7 @@
                 <p>Claude has not been given its first task yet. The launch does that at the end, but the task is lost if you open Claude before.</p>
                 <div class="row">
                   <a class="button primary" href="/launches/{box.task}">Go to the launch</a>
-                  <button onclick={() => (anyway = true)}>Open Claude without the task</button>
+                  <button onclick={() => opened.add(id)}>Open Claude without the task</button>
                 </div>
               </div>
             {:else}
