@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { claudeLabel, hourly, idleMinutes, needsYou, news } from './activity'
+import { awaitsTask, claudeLabel, hourly, idleMinutes, needsYou, news } from './activity'
 import type { Sandbox } from './api'
 
 const box = (id: string, claude: Sandbox['activity']['claude'], claudeSince = '1') =>
@@ -25,6 +25,14 @@ describe('activity', () => {
     expect(cost({})).toBeCloseTo(0.14)
     expect(cost({ status: 'stopped' })).toBe(0)
     expect(cost({ size: 'included' })).toBe(0)
+  })
+  it('knows when opening Claude would lose the first task', () => {
+    const awaits = (task: string, claude: Sandbox['activity']['claude']) => awaitsTask({ ...box('a', claude), task })
+    expect(awaits('launch', '')).toBe(true)
+    expect(awaits('launch', 'ready')).toBe(true)
+    expect(awaits('launch', 'working')).toBe(false)
+    expect(awaits('launch', 'done')).toBe(false)
+    expect(awaits('', 'ready')).toBe(false)
   })
   it('reports changes once', () => {
     expect(news([box('a', 'working')], [box('a', 'done')])).toHaveLength(1)

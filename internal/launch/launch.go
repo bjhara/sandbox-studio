@@ -758,6 +758,17 @@ func (e *Engine) Unfinished(sandboxID string) string {
 	return ""
 }
 
+// TaskWaiting returns the launch that has yet to give Claude its first task in
+// a sandbox, or an empty string. It may be running, or have to be tried again.
+func (e *Engine) TaskWaiting(sandboxID string) string {
+	for _, l := range e.List() {
+		if l.SandboxID == sandboxID && slices.ContainsFunc(l.Steps, func(s *Step) bool { return s.ID == "prompt" && s.Status != Done }) {
+			return l.ID
+		}
+	}
+	return ""
+}
+
 // Cancel stops a running launch. A sandbox that exists by then is kept.
 func (e *Engine) Cancel(id string) {
 	if l := e.find(id); l != nil {

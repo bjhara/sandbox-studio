@@ -253,6 +253,39 @@ test('an interrupted launch can continue', async ({ page }) => {
   expect(sent).toEqual({ env: { API_KEY: 'secret' } })
 })
 
+test('Claude is not opened before the launch has given the first task', async ({ page }) => {
+  let claude = 'ready'
+  await page.route('**/api/sandboxes', async (r) => {
+    const response = await r.fetch()
+    const boxes = await response.json()
+    Object.assign(boxes[0], { task: 'abc', launch: 'abc' })
+    boxes[0].activity.claude = claude
+    await r.fulfill({ response, json: boxes })
+  })
+  const terminals: string[] = []
+  page.on('websocket', (ws) => terminals.push(new URL(ws.url()).searchParams.get('kind')!))
+  await page.reload()
+  const row = page.getByRole('row').filter({ hasText: 'gopher-app' })
+  await expect(row.getByRole('button', { name: 'Copy SSH' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Copy attach' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'gopher-app', exact: true }).click()
+  await expect(page.getByText('Claude has not been given its first task yet')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Go to the launch' })).toHaveAttribute('href', '/launches/abc')
+  await expect(page.getByText('sbx --cloud attach')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open a shell' }).click()
+  await expect.poll(() => terminals).toEqual(['shell'])
+  await page.getByRole('tab', { name: 'Claude' }).click()
+  await shot(page, '07e-task')
+  await page.getByRole('button', { name: 'Open Claude without the task' }).click()
+  await expect.poll(() => terminals).toEqual(['shell', 'claude'])
+  await expect(page.getByText('sbx --cloud attach')).toBeVisible()
+
+  claude = 'done'
+  await page.reload()
+  await expect(page.getByText('sbx --cloud attach')).toBeVisible()
+  await expect(page.getByText('Claude has not been given its first task yet')).toHaveCount(0)
+})
+
 test('stop and start', async ({ page }) => {
   const row = page.getByRole('row').filter({ hasText: 'gopher-app' })
   await row.getByRole('button', { name: 'Stop' }).click()

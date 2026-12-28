@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -246,5 +248,46 @@ func TestForgettingLaunches(t *testing.T) {
 	}
 	if _, ok := r.restart().app.Engine.Get(id); ok {
 		t.Error("finished launches are only kept for a day")
+	}
+}
+
+func TestTheListSaysWhenTheFirstTaskIsStillToCome(t *testing.T) {
+	r := newRig(t)
+	task := func() any {
+		_, out := r.do("GET", "/api/sandboxes", nil)
+		return out["list"].([]any)[0].(map[string]any)["task"]
+	}
+	s := busySpec()
+	id := r.hang(s, "packages", "job() {")
+	if got := task(); got != id {
+		t.Errorf("during the launch: %v", got)
+	}
+	r = r.restart()
+	if got := task(); got != id {
+		t.Errorf("after a restart: %v", got)
+	}
+	if l := r.retry(id, nil); l.Status != launch.Done {
+		t.Fatalf("the launch is %s", l.Status)
+	}
+	if got := task(); got != "" {
+		t.Errorf("the task was given: %v", got)
+	}
+}
+
+func TestATaskThatCouldNotBeGivenIsStillToCome(t *testing.T) {
+	r := newRig(t)
+	r.app.Engine.Prompt = func(context.Context, string, string, string) error { return errors.New("no answer") }
+	s := request("shop")
+	s.Claude.FirstPrompt = "Build it"
+	l := r.launch(s, "")
+	if l.Status != launch.Warning {
+		t.Fatalf("the launch is %s", l.Status)
+	}
+	if got := r.app.Engine.TaskWaiting(l.SandboxID); got != l.ID {
+		t.Errorf("got %q", got)
+	}
+	r.app.Engine.Dismiss(l.ID)
+	if got := r.app.Engine.TaskWaiting(l.SandboxID); got != "" {
+		t.Errorf("the launch is forgotten, got %q", got)
 	}
 }
