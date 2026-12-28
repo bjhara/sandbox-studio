@@ -19,12 +19,13 @@ const (
 //
 // When Claude ends its turn, Claude Code lists what still runs in the background.
 // With a subagent or workflow among it Claude is not done: it goes on when that
-// has finished, and then ends its turn once more. If something waits for the user
-// by then, it is a subagent, and it still does. Shells do not count, or a
-// forgotten web server would keep the sandbox running, and neither do the
-// teammates of an agent team, which may be listed while they are idle. Quotes
-// inside texts are escaped in JSON, so the pattern cannot match what somebody
-// wrote.
+// has finished, and then ends its turn once more. A question that is open by then
+// is probably from a subagent, so it stays. It may have been answered already,
+// since no hook tells, but a sandbox must not run on for a question nobody sees.
+// Shells do not count, or a forgotten web server would keep the sandbox running,
+// and neither do the teammates of an agent team, which may be listed while they
+// are idle. Quotes inside texts are escaped in JSON, so the pattern cannot match
+// what somebody wrote.
 const stateScript = `#!/bin/sh
 f="$HOME/.config/sandbox-studio/state"
 [ "$1" = ended ] && grep -q "^ready " "$f" 2>/dev/null && exit 0
