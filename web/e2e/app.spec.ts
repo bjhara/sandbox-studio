@@ -16,7 +16,8 @@ test('a missing signing key can be added with one click', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Set this up once' })).toBeHidden()
 })
 
-test('launch from a template with an existing repository', async ({ page }) => {
+test('launch from a template with an existing repository', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.getByRole('link', { name: /Web app/ }).click()
   await expect(page.getByRole('heading', { name: 'New sandbox from Web app' })).toBeVisible()
   await expect(page.getByRole('checkbox', { name: /PostgreSQL/ })).toBeChecked()
@@ -32,10 +33,16 @@ test('launch from a template with an existing repository', async ({ page }) => {
   await shot(page, '02-new')
   await page.getByRole('button', { name: 'Launch' }).click()
   await expect(page.getByRole('heading', { name: 'Launching webshop' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Copy attach' })).toBeHidden()
   await shot(page, '03-launching')
   await expect(page.getByRole('heading', { name: 'webshop is ready' })).toBeVisible()
   await expect(page.getByText('✓ Claude attribution is off')).toBeVisible()
+  const copy = page.getByRole('button', { name: 'Copy attach' })
+  await expect(copy).toBeVisible()
   await shot(page, '04-ready')
+  await copy.click()
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('sbx --cloud attach --detach-keys "ctrl-x,ctrl-d" webshop')
   await page.getByRole('link', { name: 'Open sandbox' }).click()
   await expect(page.getByText('sbx --cloud attach --detach-keys "ctrl-x,ctrl-d" webshop')).toBeVisible()
   await expect(page.locator('.xterm-rows').first()).toContainText('Pretend terminal')
