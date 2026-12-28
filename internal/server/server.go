@@ -583,6 +583,8 @@ type boxView struct {
 	Activity watch.Status `json:"activity"`
 	// Launch is the launch that stopped before the sandbox was finished.
 	Launch string `json:"launch"`
+	// Task is the launch that has yet to give Claude its first task.
+	Task string `json:"task"`
 }
 
 func (s *Server) sandboxes(r *http.Request) (any, error) {
@@ -602,6 +604,7 @@ func (s *Server) sandboxes(r *http.Request) (any, error) {
 		}
 		v := boxView{Sandbox: b, Memory: m, SSH: "ssh " + b.ID + "@sbx_cloud"}
 		v.Activity, v.Launch = s.Watch.Get(b.ID), s.Engine.Unfinished(b.ID)
+		v.Task = s.Engine.TaskWaiting(b, ok)
 		if !b.ExpiresAt.IsZero() {
 			v.Expires = &b.ExpiresAt
 		}

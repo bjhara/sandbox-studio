@@ -1,4 +1,5 @@
-import { claudeLabel, news } from './activity'
+import { SvelteSet } from 'svelte/reactivity'
+import { awaitsTask, claudeLabel, news } from './activity'
 import { get, message, post, type Sandbox } from './api'
 import { changing } from './format'
 import { go, poll, route } from './state.svelte'
@@ -16,6 +17,14 @@ export async function loadBoxes() {
   } catch (e) {
     cloud.error = message(e)
   }
+}
+
+/** Sandboxes whose Claude was opened on this page. Holding it back does not help after that. */
+export const opened = new SvelteSet<string>()
+
+/** Claude should not be opened yet, because its first task would be lost. */
+export function holdClaude(b: Sandbox): boolean {
+  return !opened.has(b.id) && awaitsTask(b)
 }
 
 /** Counts as use, so an idle sandbox runs for another full period. */

@@ -69,7 +69,7 @@ When the time is up, a sandbox stops and keeps its files, unless you chose to de
 
 ## If a launch is interrupted
 
-You can close the app, or lose it, in the middle of a launch. Start it again and the launch is on the start page, with a button that continues from the step where it stopped. It does not create a second sandbox. The list marks sandboxes whose launch never finished, so you know that packages or settings may be missing.
+You can close the app, or lose it, in the middle of a launch. Start it again and the launch is on the start page, with a button that continues from the step where it stopped. It does not create a second sandbox. The list marks sandboxes whose launch never finished, so you know that packages or settings may be missing. If Claude has not been given its first task yet, the sandbox page waits with opening Claude, because the task would be lost.
 
 What the launch still has to do is kept in the app's folder until it is finished, but not the values of environment variables. If they are still needed, you type them again.
 

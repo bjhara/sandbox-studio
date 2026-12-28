@@ -3,7 +3,7 @@
   import { claudeLabel, idleMinutes, needsYou } from '../lib/activity'
   import Actions from '../lib/Actions.svelte'
   import { api, get, message, post, type Network, type Port } from '../lib/api'
-  import { cloud, keep, loadBoxes } from '../lib/cloud.svelte'
+  import { cloud, holdClaude, keep, loadBoxes, opened } from '../lib/cloud.svelte'
   import Copy from '../lib/Copy.svelte'
   import Dialog from '../lib/Dialog.svelte'
   import { ago, duration, keyLabel } from '../lib/format'
@@ -20,6 +20,7 @@
   let shells = $state<number[]>([])
   let tab = $state<number>(0) // 0 is Claude, others are shells
   let next = 1
+  const held = $derived(box && holdClaude(box))
   let ports = $state<Port[]>([])
   let port = $state('')
   let portError = $state('')
@@ -29,6 +30,9 @@
   onMount(() => void loadBoxes().then(() => (fresh = true)))
 
   const running = $derived(box?.status === 'running')
+  $effect(() => {
+    if (running && !held) opened.add(id)
+  })
   $effect(() => {
     if (running) void loadPorts()
   })
@@ -132,7 +136,19 @@
           <button class="plain" onclick={addShell}>Open a shell</button>
         </div>
         <div class="screens">
-          <div class={["screen", { off: tab !== 0 }]}><Terminal kind="claude" {id} /></div>
+          <div class={["screen", { off: tab !== 0 }]}>
+            {#if held}
+              <div class="empty panel">
+                <p>Claude has not been given its first task yet. The launch does that at the end, but the task is lost if you open Claude before.</p>
+                <div class="row">
+                  <a class="button primary" href="/launches/{box.task}">Go to the launch</a>
+                  <button onclick={() => opened.add(id)}>Open Claude without the task</button>
+                </div>
+              </div>
+            {:else}
+              <Terminal kind="claude" {id} />
+            {/if}
+          </div>
           {#each shells as n (n)}<div class={["screen", { off: tab !== n }]}><Terminal kind="shell" {id} /></div>{/each}
         </div>
       {:else}
@@ -145,8 +161,12 @@
     <aside class="stack">
       <section class="stack tight">
         <h2>Your own terminal</h2>
-        <Copy text={box.attach} />
-        <p class="hint">{keyLabel(box.detachKeys)} leaves the session and keeps Claude working. The keys work here too.</p>
+        {#if held}
+          <p class="hint">The command shows up here when Claude has been given its first task.</p>
+        {:else}
+          <Copy text={box.attach} />
+          <p class="hint">{keyLabel(box.detachKeys)} leaves the session and keeps Claude working. The keys work here too.</p>
+        {/if}
       </section>
       <section class="stack tight">
         <h2>SSH and VS Code</h2>
@@ -225,6 +245,9 @@
   .screen { position: absolute; inset: 0; }
   .off { visibility: hidden; }
   .empty { flex: 1; display: grid; place-content: center; text-align: center; color: var(--muted); }
+  .screen .empty { height: 100%; align-content: center; justify-items: center; gap: 1rem; padding: 1.5rem; }
+  .screen .empty p { max-width: 32rem; margin: 0; }
+  .screen .row { justify-content: center; }
   aside { overflow-y: auto; align-content: start; gap: 1.75rem; }
   .soon { color: var(--sand); font-weight: 600; }
   .tight { gap: 0.6rem; }

@@ -64,25 +64,26 @@ test('launch from a template with an existing repository', async ({ page, contex
 
 test('the attach command is offered when it cannot get in the way of the first task', async ({ page }) => {
   const [box] = await (await page.request.get('/api/sandboxes')).json()
-  const step = (id: string, status: string) => ({ id, title: id, status, error: '', lines: [], startedAt: box.created_at, endedAt: box.created_at })
-  const open = async (kind: string, status: string, ...steps: object[]) => {
+  const open = async (kind: string, status: string, task = '') => {
+    const steps = [{ id: 'packages', title: 'Install', status, error: '', lines: [], startedAt: box.created_at, endedAt: box.created_at }]
     await page.route('**/api/launches/pretend', (r) =>
       r.fulfill({ json: { id: 'pretend', kind, name: 'pretend', sandboxId: box.id, repo: '', status, steps, startedAt: box.created_at, interrupted: false, needs: [] } }))
+    await page.route('**/api/sandboxes', (r) => r.fulfill({ json: [{ ...box, task, activity: { ...box.activity, claude: 'ready' } }] }))
     const listed = page.waitForResponse('**/api/sandboxes')
     await page.goto('/launches/pretend')
     await listed
     await expect(page.getByRole('listitem').first()).toBeVisible()
     await page.waitForTimeout(200)
     const shown = await page.getByRole('button', { name: 'Copy attach' }).isVisible()
-    await page.unroute('**/api/launches/pretend')
+    await page.unrouteAll()
     return shown
   }
-  expect(await open('sandbox', 'done', step('prompt', 'done')), 'finished').toBe(true)
-  expect(await open('sandbox', 'warning', step('packages', 'warning'), step('prompt', 'done')), 'with a problem').toBe(true)
-  expect(await open('sandbox', 'failed', step('repo', 'failed')), 'failed without a task').toBe(true)
-  expect(await open('sandbox', 'failed', step('repo', 'failed'), step('prompt', 'waiting')), 'the task is still to come').toBe(false)
-  expect(await open('sandbox', 'running', step('repo', 'running')), 'running').toBe(false)
-  expect(await open('prebuild', 'done', step('packages', 'done')), 'a prebuild').toBe(false)
+  expect(await open('sandbox', 'done'), 'finished').toBe(true)
+  expect(await open('sandbox', 'warning'), 'with a problem').toBe(true)
+  expect(await open('sandbox', 'failed'), 'failed without a task').toBe(true)
+  expect(await open('sandbox', 'failed', 'pretend'), 'the task is still to come').toBe(false)
+  expect(await open('sandbox', 'running'), 'running').toBe(false)
+  expect(await open('prebuild', 'done'), 'a prebuild').toBe(false)
 })
 
 test('the page says when Claude needs an answer', async ({ page, context }) => {
@@ -251,6 +252,47 @@ test('an interrupted launch can continue', async ({ page }) => {
   await page.getByRole('button', { name: 'Try again from there' }).click()
   await expect(page.getByRole('heading', { name: 'halfway is ready' })).toBeVisible()
   expect(sent).toEqual({ env: { API_KEY: 'secret' } })
+})
+
+test('Claude is not opened before the launch has given the first task', async ({ page }) => {
+  let claude = 'ready'
+  await page.route('**/api/sandboxes', async (r) => {
+    const response = await r.fetch()
+    const boxes = await response.json()
+    Object.assign(boxes[0], { task: 'abc', launch: 'abc' })
+    boxes[0].activity.claude = claude
+    await r.fulfill({ response, json: boxes })
+  })
+  const terminals: string[] = []
+  page.on('websocket', (ws) => terminals.push(new URL(ws.url()).searchParams.get('kind')!))
+  await page.reload()
+  const row = page.getByRole('row').filter({ hasText: 'gopher-app' })
+  await expect(row.getByRole('button', { name: 'Copy SSH' })).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Copy attach' })).toHaveCount(0)
+  await page.getByRole('link', { name: 'gopher-app', exact: true }).click()
+  await expect(page.getByText('Claude has not been given its first task yet')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Go to the launch' })).toHaveAttribute('href', '/launches/abc')
+  await expect(page.getByText('sbx --cloud attach')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open a shell' }).click()
+  await expect.poll(() => terminals).toEqual(['shell'])
+  await page.getByRole('tab', { name: 'Claude' }).click()
+  await shot(page, '07e-task')
+  await page.getByRole('button', { name: 'Open Claude without the task' }).click()
+  await expect.poll(() => terminals).toEqual(['shell', 'claude'])
+  await expect(page.getByText('sbx --cloud attach')).toBeVisible()
+  await page.getByRole('link', { name: 'Sandboxes', exact: true }).click()
+  await expect(row.getByRole('button', { name: 'Copy attach' })).toBeVisible()
+
+  claude = 'done'
+  await page.reload()
+  await page.getByRole('link', { name: 'gopher-app', exact: true }).click()
+  await expect(page.locator('.xterm-rows')).toContainText('Pretend terminal')
+  // After /clear the state is ready again, but nobody wants the terminal to close.
+  claude = 'ready'
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByText('Claude is ready for a task')).toBeVisible()
+  await expect(page.locator('.xterm-rows')).toContainText('Pretend terminal')
+  await expect(page.getByText('Claude has not been given its first task yet')).toHaveCount(0)
 })
 
 test('stop and start', async ({ page }) => {

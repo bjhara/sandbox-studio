@@ -33,6 +33,11 @@ export function needsYou(b: Sandbox): boolean {
   return b.activity.claude === 'waiting' || b.activity.claude === 'failed'
 }
 
+/** Opening Claude now would lose the first task. Once Claude has done something it is too late anyway. */
+export function awaitsTask(b: Sandbox): boolean {
+  return b.task !== '' && ['', 'ready'].includes(b.activity.claude)
+}
+
 /** The sandboxes where Claude finished or got stuck between two looks. */
 export function news(before: Sandbox[] | null, after: Sandbox[]): Sandbox[] {
   return after.filter((b) => {

@@ -48,6 +48,8 @@ type Step struct {
 	run func(context.Context, func(string)) error
 	// soft steps leave a usable sandbox behind when they fail.
 	soft bool
+	// once steps are not repeated after they have succeeded.
+	once bool
 }
 
 // Launch is one attempt to create a sandbox or prebuild a template.
@@ -264,6 +266,7 @@ func (e *Engine) planSandbox(l *Launch, entries []catalog.Entry) {
 			defer cancel()
 			return e.Prompt(ctx, l.sandbox(), s.DetachKeys, p)
 		})
+		l.Steps[len(l.Steps)-1].once = true
 	}
 }
 
@@ -341,11 +344,17 @@ func (e *Engine) leftover(ctx context.Context, l *Launch, name string, known map
 		return "", err
 	}
 	for _, b := range all {
-		if _, ours := known[b.ID]; !ours && strings.EqualFold(b.Name, name) && b.CreatedAt.After(tried.Add(-clockError)) {
+		if _, ours := known[b.ID]; !ours && madeBy(b, name, tried) {
 			return b.ID, nil
 		}
 	}
 	return "", nil
+}
+
+// madeBy reports whether a sandbox that the app does not know yet comes from an
+// attempt at that time.
+func madeBy(b sbx.Sandbox, name string, tried time.Time) bool {
+	return !tried.IsZero() && strings.EqualFold(b.Name, name) && b.CreatedAt.After(tried.Add(-clockError))
 }
 
 // trying notes that something is about to be created. It is saved first, since
@@ -579,6 +588,9 @@ func (e *Engine) start(l *Launch, from int) bool {
 		}
 		l.Status, l.Interrupted, l.cancel = Running, false, cancel
 		for _, s := range l.Steps[from:] {
+			if s.once && s.Status == Done {
+				continue
+			}
 			s.Status, s.Error, s.Lines = Waiting, "", []string{}
 			s.StartedAt, s.EndedAt = time.Time{}, time.Time{}
 		}
@@ -591,6 +603,9 @@ func (e *Engine) start(l *Launch, from int) bool {
 		defer cancel()
 		result := Done
 		for _, s := range l.Steps[from:] {
+			if s.once && s.Status == Done {
+				continue
+			}
 			l.set(func() { s.Status, s.StartedAt = Running, time.Now() })
 			e.save()
 			err := s.run(ctx, func(line string) {
@@ -758,6 +773,19 @@ func (e *Engine) Unfinished(sandboxID string) string {
 	return ""
 }
 
+// TaskWaiting returns the launch that has yet to give Claude its first task in
+// a sandbox, or an empty string. It may be running, or have to be tried again. A
+// sandbox is not known until the launch has heard that it was created.
+func (e *Engine) TaskWaiting(b sbx.Sandbox, known bool) string {
+	for _, l := range e.List() {
+		made := l.SandboxID == b.ID || !known && l.SandboxID == "" && madeBy(b, l.Name, l.tried)
+		if made && slices.ContainsFunc(l.Steps, func(s *Step) bool { return s.ID == "prompt" && s.Status != Done }) {
+			return l.ID
+		}
+	}
+	return ""
+}
+
 // Cancel stops a running launch. A sandbox that exists by then is kept.
 func (e *Engine) Cancel(id string) {
 	if l := e.find(id); l != nil {
@@ -835,7 +863,7 @@ func (l *Launch) copy() *Launch {
 	defer l.mu.Unlock()
 	out := &Launch{
 		ID: l.ID, Kind: l.Kind, Name: l.Name, SandboxID: l.SandboxID, Repo: l.Repo,
-		Status: l.Status, StartedAt: l.StartedAt, Interrupted: l.Interrupted,
+		Status: l.Status, StartedAt: l.StartedAt, Interrupted: l.Interrupted, tried: l.tried,
 		Needs: append([]string{}, l.Needs...), Steps: make([]*Step, len(l.Steps)),
 	}
 	for i, s := range l.Steps {
