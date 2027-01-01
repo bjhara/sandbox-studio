@@ -52,6 +52,14 @@ input[type='checkbox'], input[type='radio'] { width: 1.05rem; height: 1.05rem; m
 
 .field { display: grid; gap: 0.25rem; align-content: start; }
 .field > span, .label { font-weight: 600; font-size: 0.92rem; }
+/* A field with an Info in front of it in the page, so that the keyboard gets there
+   in the order it looks. The parts of the label share the grid of the wrapper. */
+.explained { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.25rem 0.4rem; align-content: start; }
+.explained > button { grid-area: 1 / 2; place-self: center start; }
+.explained > .field { display: contents; }
+.explained > .field > * { grid-column: 1 / -1; }
+.explained > .field > :first-child { grid-area: 1 / 1; }
+.with-info { display: flex; align-items: center; gap: 0.4rem; }
 .hint { color: var(--muted); font-size: 0.88rem; }
 .error { color: var(--bad); font-size: 0.88rem; }
 .muted { color: var(--muted); }

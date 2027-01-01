@@ -1,6 +1,7 @@
 <script lang="ts">
   import { get, message, type Meta, type Repo, type Spec } from './api'
   import { ago, dollars, required, sizeLabel } from './format'
+  import Info from './Info.svelte'
   import { app } from './state.svelte'
 
   let {
@@ -66,7 +67,7 @@
 {/snippet}
 
 <section class="panel stack">
-  <h2>GitHub repository</h2>
+  <div class="with-info"><h2>GitHub repository</h2><Info topic="repoMode" /></div>
   <div class="segments" role="radiogroup" aria-label="Which repository">
     {#each [['none', 'None'], ['existing', 'Existing'], ['new', 'Create new']] as [value, label] (value)}
       <label><input type="radio" name="repo" {value} bind:group={spec.repo.mode} onchange={() => (spec.repo.fullName = '')} />{label}</label>
@@ -74,106 +75,139 @@
   </div>
   {#if mode === 'sandbox' && spec.repo.mode === 'existing'}
     <div class="grid">
-      <label class="field">
-        <span>Repository</span>
-        <input list="repos" placeholder="owner/name" autocomplete="off" spellcheck="false" aria-invalid={Boolean(errors['repo'])}
-          bind:value={spec.repo.fullName} onchange={() => { spec.repo.branch = ''; onrepo?.(spec.repo.fullName.split('/')[1] ?? '') }} />
-        <datalist id="repos">
-          {#each repos ?? [] as r (r.full_name)}<option value={r.full_name}>{r.private ? 'Private' : 'Public'} · pushed {ago(r.pushed_at)}</option>{/each}
-        </datalist>
-        {@render err('repo')}
-        {#if repoError}<span class="error">{repoError}</span>
-        {:else if !repos}<span class="hint">Loading your repositories…</span>
-        {:else}<span class="hint">Type to search your {repos.length} most recent, or enter any owner/name</span>{/if}
-      </label>
-      <label class="field">
-        <span>Branch</span>
-        {#if branches.length}
-          <select bind:value={spec.repo.branch}>
-            <option value="">{repo?.default_branch} (default)</option>
-            {#each branches.filter((b) => b !== repo?.default_branch) as b (b)}<option>{b}</option>{/each}
-          </select>
-        {:else}
-          <input placeholder="Default branch" bind:value={spec.repo.branch} spellcheck="false" />
-        {/if}
-        {@render err('branch')}
-      </label>
+      <div class="explained">
+        <Info topic="repo" />
+        <label class="field">
+          <span>Repository</span>
+          <input list="repos" placeholder="owner/name" autocomplete="off" spellcheck="false" aria-invalid={Boolean(errors['repo'])}
+            bind:value={spec.repo.fullName} onchange={() => { spec.repo.branch = ''; onrepo?.(spec.repo.fullName.split('/')[1] ?? '') }} />
+          <datalist id="repos">
+            {#each repos ?? [] as r (r.full_name)}<option value={r.full_name}>{r.private ? 'Private' : 'Public'} · pushed {ago(r.pushed_at)}</option>{/each}
+          </datalist>
+          {@render err('repo')}
+          {#if repoError}<span class="error">{repoError}</span>
+          {:else if !repos}<span class="hint">Loading your repositories…</span>
+          {:else}<span class="hint">Type to search your {repos.length} most recent, or enter any owner/name</span>{/if}
+        </label>
+      </div>
+      <div class="explained">
+        <Info topic="branch" />
+        <label class="field">
+          <span>Branch</span>
+          {#if branches.length}
+            <select bind:value={spec.repo.branch}>
+              <option value="">{repo?.default_branch} (default)</option>
+              {#each branches.filter((b) => b !== repo?.default_branch) as b (b)}<option>{b}</option>{/each}
+            </select>
+          {:else}
+            <input placeholder="Default branch" bind:value={spec.repo.branch} spellcheck="false" />
+          {/if}
+          {@render err('branch')}
+        </label>
+      </div>
     </div>
     {#if limited}<p class="hint">Sandboxes only reach the repositories you chose for your <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">GitHub token</a>.</p>{/if}
   {:else if spec.repo.mode === 'new'}
     {#if mode === 'sandbox'}
       {#if limited}<p class="notice">Your GitHub token for sandboxes only reaches chosen repositories, and a new one is not among them. The launch will stop after creating it. Add it to <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">the token</a>, then try again from there.</p>{/if}
       <div class="grid">
-        <label class="field">
-          <span>Repository name</span>
-          <input bind:value={spec.repo.fullName} spellcheck="false" autocomplete="off" aria-invalid={Boolean(errors['repo'])} onchange={() => onrepo?.(spec.repo.fullName)} />
-          {@render err('repo')}
-        </label>
-        <label class="field"><span>Description</span><input bind:value={spec.repo.description} placeholder="Optional" /></label>
+        <div class="explained">
+          <Info topic="repoName" />
+          <label class="field">
+            <span>Repository name</span>
+            <input bind:value={spec.repo.fullName} spellcheck="false" autocomplete="off" aria-invalid={Boolean(errors['repo'])} onchange={() => onrepo?.(spec.repo.fullName)} />
+            {@render err('repo')}
+          </label>
+        </div>
+        <div class="explained">
+          <Info topic="repoDescription" />
+          <label class="field"><span>Description</span><input bind:value={spec.repo.description} placeholder="Optional" /></label>
+        </div>
       </div>
     {/if}
-    <label class="check"><input type="checkbox" bind:checked={spec.repo.public} /><span>Public <span class="hint">Anyone can see it. Leave this off for a private repository.</span></span></label>
-    <label class="field">
-      <span>Starter AGENTS.md</span>
-      <textarea class="code" rows="6" bind:value={spec.repo.agentsMd}></textarea>
-      <span class="hint">Instructions for Claude and other coding agents. Committed to the new repository with a README and a .gitignore that fits your packages. Leave empty to skip it.</span>
-    </label>
+    <div class="with-info">
+      <label class="check"><input type="checkbox" bind:checked={spec.repo.public} /><span>Public <span class="hint">Anyone can see it. Leave this off for a private repository.</span></span></label>
+      <Info topic="repoPublic" />
+    </div>
+    <div class="explained">
+      <Info topic="agentsMd" />
+      <label class="field">
+        <span>Starter AGENTS.md</span>
+        <textarea class="code" rows="6" bind:value={spec.repo.agentsMd}></textarea>
+        <span class="hint">Instructions for Claude and other coding agents. Committed to the new repository with a README and a .gitignore that fits your packages. Leave empty to skip it.</span>
+      </label>
+    </div>
   {/if}
 </section>
 
 <section class="panel stack">
   <h2>Size and lifetime</h2>
   <div class="grid">
-    <label class="field">
-      <span>Size</span>
-      <select bind:value={spec.size}>
-        {#each meta.sizes as s (s.id)}<option value={s.id}>{sizeLabel(s, meta.pricePerCpuHour)}</option>{/each}
-      </select>
-      <span class="hint">{meta.sizes.find((s) => s.id === spec.size)?.note}</span>
-      {@render err('size')}
-    </label>
-    <label class="field">
-      <span>Run for</span>
-      <select bind:value={spec.ttl} onchange={() => { if (spec.ttl === 'none') spec.onTimeout = 'stop' }}>
-        {#each lifetimes as [v, l] (v)}<option value={v}>{l}</option>{/each}
-        {#if !lifetimes.some(([v]) => v === spec.ttl)}<option>{spec.ttl}</option>{/if}
-      </select>
-      <span class="hint">{spec.ttl === 'none' ? (spec.idleStop === 'never' ? 'Costs money until you stop it, even when idle' : 'Costs money until it is stopped') : (perHour && hours ? `Costs at most ${dollars(perHour * hours)}. ` : '') + 'You can add time later'}</span>
-      {@render err('ttl')}
-    </label>
-    <label class="field">
-      <span>When time is up</span>
-      <select bind:value={spec.onTimeout} disabled={spec.ttl === 'none'}>
-        <option value="stop">Stop and keep the files</option>
-        <option value="delete">Delete everything</option>
-      </select>
-      {#if spec.onTimeout === 'delete'}<span class="hint">Work that is not pushed will be lost</span>{/if}
-      {@render err('onTimeout')}
-    </label>
-    <label class="field">
-      <span>Stop when idle</span>
-      <select bind:value={spec.idleStop}>
-        {#each idleTimes as [v, l] (v)}<option value={v}>{l}</option>{/each}
-        {#if !idleTimes.some(([v]) => v === spec.idleStop)}<option>{spec.idleStop}</option>{/if}
-      </select>
-      <span class="hint">Idle means Claude is not working and nobody is typing. Files are kept. Only while Sandbox Studio is running</span>
-      {@render err('idleStop')}
-    </label>
-    <label class="field">
-      <span>Detach keys</span>
-      <select value={customKeys ? 'custom' : spec.detachKeys} onchange={(e) => (spec.detachKeys = e.currentTarget.value === 'custom' ? 'ctrl-a,d' : e.currentTarget.value)}>
-        {#each detachChoices as [v, l] (v)}<option value={v}>{l}</option>{/each}
-        <option value="custom">Other…</option>
-      </select>
-      {#if customKeys}<input class="code" aria-label="Custom detach keys" bind:value={spec.detachKeys} spellcheck="false" />{/if}
-      <span class="hint">Leaves the terminal while Claude keeps working</span>
-      {@render err('detachKeys')}
-    </label>
+    <div class="explained">
+      <Info topic="size" />
+      <label class="field">
+        <span>Size</span>
+        <select bind:value={spec.size}>
+          {#each meta.sizes as s (s.id)}<option value={s.id}>{sizeLabel(s, meta.pricePerCpuHour)}</option>{/each}
+        </select>
+        <span class="hint">{meta.sizes.find((s) => s.id === spec.size)?.note}</span>
+        {@render err('size')}
+      </label>
+    </div>
+    <div class="explained">
+      <Info topic="ttl" />
+      <label class="field">
+        <span>Run for</span>
+        <select bind:value={spec.ttl} onchange={() => { if (spec.ttl === 'none') spec.onTimeout = 'stop' }}>
+          {#each lifetimes as [v, l] (v)}<option value={v}>{l}</option>{/each}
+          {#if !lifetimes.some(([v]) => v === spec.ttl)}<option>{spec.ttl}</option>{/if}
+        </select>
+        <span class="hint">{spec.ttl === 'none' ? (spec.idleStop === 'never' ? 'Costs money until you stop it, even when idle' : 'Costs money until it is stopped') : (perHour && hours ? `Costs at most ${dollars(perHour * hours)}. ` : '') + 'You can add time later'}</span>
+        {@render err('ttl')}
+      </label>
+    </div>
+    <div class="explained">
+      <Info topic="onTimeout" />
+      <label class="field">
+        <span>When time is up</span>
+        <select bind:value={spec.onTimeout} disabled={spec.ttl === 'none'}>
+          <option value="stop">Stop and keep the files</option>
+          <option value="delete">Delete everything</option>
+        </select>
+        {#if spec.onTimeout === 'delete'}<span class="hint">Work that is not pushed will be lost</span>{/if}
+        {@render err('onTimeout')}
+      </label>
+    </div>
+    <div class="explained">
+      <Info topic="idleStop" />
+      <label class="field">
+        <span>Stop when idle</span>
+        <select bind:value={spec.idleStop}>
+          {#each idleTimes as [v, l] (v)}<option value={v}>{l}</option>{/each}
+          {#if !idleTimes.some(([v]) => v === spec.idleStop)}<option>{spec.idleStop}</option>{/if}
+        </select>
+        <span class="hint">Idle means Claude is not working and nobody is typing. Files are kept. Only while Sandbox Studio is running</span>
+        {@render err('idleStop')}
+      </label>
+    </div>
+    <div class="explained">
+      <Info topic="detachKeys" />
+      <label class="field">
+        <span>Detach keys</span>
+        <select value={customKeys ? 'custom' : spec.detachKeys} onchange={(e) => (spec.detachKeys = e.currentTarget.value === 'custom' ? 'ctrl-a,d' : e.currentTarget.value)}>
+          {#each detachChoices as [v, l] (v)}<option value={v}>{l}</option>{/each}
+          <option value="custom">Other…</option>
+        </select>
+        {#if customKeys}<input class="code" aria-label="Custom detach keys" bind:value={spec.detachKeys} spellcheck="false" />{/if}
+        <span class="hint">Leaves the terminal while Claude keeps working</span>
+        {@render err('detachKeys')}
+      </label>
+    </div>
   </div>
 </section>
 
 <section class="panel stack">
-  <h2>Packages</h2>
+  <div class="with-info"><h2>Packages</h2><Info topic="packages" /></div>
   <p class="hint">Claude Code, git, the GitHub CLI and Docker are always there.</p>
   {@render err('packages')}
   {#if toolsMayBeSlow}<p class="notice">Installing this many packages on the micro size can take more than ten minutes. Small takes one or two.</p>{/if}
@@ -203,39 +237,60 @@
 <section class="panel stack">
   <h2>Claude</h2>
   <div class="grid">
+    <div class="explained">
+      <Info topic="model" />
+      <label class="field">
+        <span>Model</span>
+        <select bind:value={spec.claude.model}>
+          {#each models as [v, l] (v)}<option value={v}>{l}</option>{/each}
+          {#if !models.some(([v]) => v === spec.claude.model)}<option>{spec.claude.model}</option>{/if}
+        </select>
+        {@render err('model')}
+      </label>
+    </div>
+    <div class="explained">
+      <Info topic="effort" />
+      <label class="field"><span>Effort</span>
+        <select bind:value={spec.claude.effort}>{#each efforts as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+      </label>
+    </div>
+    <div class="explained">
+      <Info topic="permissions" />
+      <label class="field"><span>Permissions</span>
+        <select bind:value={spec.claude.permissionMode}>{#each permissions as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+      </label>
+    </div>
+  </div>
+  <div class="with-info">
+    <label class="check"><input type="checkbox" bind:checked={spec.sign} /><span>Sign commits <span class="hint">GitHub shows them as verified once your signing key is added</span></span></label>
+    <Info topic="sign" />
+  </div>
+  <div class="with-info">
+    <label class="check"><input type="checkbox" bind:checked={spec.claude.attribution} /><span>Let Claude credit itself <span class="hint">Off means no “Co-Authored-By” or “Generated with” lines in commits and pull requests</span></span></label>
+    <Info topic="attribution" />
+  </div>
+  <div class="explained">
+    <Info topic="instructions" />
     <label class="field">
-      <span>Model</span>
-      <select bind:value={spec.claude.model}>
-        {#each models as [v, l] (v)}<option value={v}>{l}</option>{/each}
-        {#if !models.some(([v]) => v === spec.claude.model)}<option>{spec.claude.model}</option>{/if}
-      </select>
-      {@render err('model')}
-    </label>
-    <label class="field"><span>Effort</span>
-      <select bind:value={spec.claude.effort}>{#each efforts as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
-    </label>
-    <label class="field"><span>Permissions</span>
-      <select bind:value={spec.claude.permissionMode}>{#each permissions as [v, l] (v)}<option value={v}>{l}</option>{/each}</select>
+      <span>Instructions</span>
+      <textarea rows="4" bind:value={spec.claude.instructions} placeholder="How you want Claude to work, in every project in this sandbox"></textarea>
+      <span class="hint">Stays in the sandbox. It is not added to your repository.</span>
     </label>
   </div>
-  <label class="check"><input type="checkbox" bind:checked={spec.sign} /><span>Sign commits <span class="hint">GitHub shows them as verified once your signing key is added</span></span></label>
-  <label class="check"><input type="checkbox" bind:checked={spec.claude.attribution} /><span>Let Claude credit itself <span class="hint">Off means no “Co-Authored-By” or “Generated with” lines in commits and pull requests</span></span></label>
-  <label class="field">
-    <span>Instructions</span>
-    <textarea rows="4" bind:value={spec.claude.instructions} placeholder="How you want Claude to work, in every project in this sandbox"></textarea>
-    <span class="hint">Stays in the sandbox. It is not added to your repository.</span>
-  </label>
-  <label class="field">
-    <span>First task</span>
-    <textarea rows="3" bind:value={spec.claude.firstPrompt} placeholder="Optional. Claude starts on this as soon as the sandbox is ready"></textarea>
-  </label>
+  <div class="explained">
+    <Info topic="firstPrompt" />
+    <label class="field">
+      <span>First task</span>
+      <textarea rows="3" bind:value={spec.claude.firstPrompt} placeholder="Optional. Claude starts on this as soon as the sandbox is ready"></textarea>
+    </label>
+  </div>
 </section>
 
 <details class="panel" open={advancedInUse || Boolean(errors['env'] || errors['network'])}>
   <summary>Variables, setup commands and network</summary>
   <div class="stack inner">
     <div class="field">
-      <span class="label">Environment variables</span>
+      <div class="with-info"><span class="label">Environment variables</span><Info topic="env" /></div>
       {#each spec.env as v, i (v)}
         <div class="env">
           <input class="code" placeholder="NAME" aria-label="Variable name" bind:value={v.key} spellcheck="false" />
@@ -247,21 +302,30 @@
       {@render err('env')}
       <span class="hint">Claude can read these. In a template they are saved as plain text, so keep real secrets out of it.</span>
     </div>
-    <label class="field">
-      <span>Setup commands</span>
-      <textarea class="code" rows="4" bind:value={spec.setup} spellcheck="false" placeholder={'pnpm install\npnpm db:migrate'}></textarea>
-      <span class="hint">Bash, run in the project folder when packages and repository are in place. Stops at the first error.</span>
-    </label>
+    <div class="explained">
+      <Info topic="setup" />
+      <label class="field">
+        <span>Setup commands</span>
+        <textarea class="code" rows="4" bind:value={spec.setup} spellcheck="false" placeholder={'pnpm install\npnpm db:migrate'}></textarea>
+        <span class="hint">Bash, run in the project folder when packages and repository are in place. Stops at the first error.</span>
+      </label>
+    </div>
     <div class="grid">
-      <label class="field">
-        <span>Also allow these hosts</span>
-        <textarea class="code" rows="3" bind:value={allow} oninput={() => (spec.network.allow = lines(allow))} spellcheck="false" placeholder="api.example.com:443"></textarea>
-        <span class="hint">Only matters if your Docker account blocks hosts by default</span>
-      </label>
-      <label class="field">
-        <span>Block these hosts</span>
-        <textarea class="code" rows="3" bind:value={deny} oninput={() => (spec.network.deny = lines(deny))} spellcheck="false" placeholder="ads.example.com"></textarea>
-      </label>
+      <div class="explained">
+        <Info topic="allow" />
+        <label class="field">
+          <span>Also allow these hosts</span>
+          <textarea class="code" rows="3" bind:value={allow} oninput={() => (spec.network.allow = lines(allow))} spellcheck="false" placeholder="api.example.com:443"></textarea>
+          <span class="hint">Only matters if your Docker account blocks hosts by default</span>
+        </label>
+      </div>
+      <div class="explained">
+        <Info topic="deny" />
+        <label class="field">
+          <span>Block these hosts</span>
+          <textarea class="code" rows="3" bind:value={deny} oninput={() => (spec.network.deny = lines(deny))} spellcheck="false" placeholder="ads.example.com"></textarea>
+        </label>
+      </div>
     </div>
     {@render err('network')}
   </div>
