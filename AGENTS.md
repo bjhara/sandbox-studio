@@ -95,12 +95,19 @@ Only release when the user asks. New features raise the middle number, a release
    gh release edit vX.Y.Z --draft=false --latest
    ```
 
-Inside a Docker sandbox the upload fails with `401 Bad credentials` from `uploads.github.com`, while the other commands work. That is expected: do not look for a way around it or ask for a new login. Publish without the files, tell the user that they are missing, and give these commands for the user's own computer. The name of the sandbox is in `sbx --cloud ls`, on the line whose ID ends like `$HOSTNAME`.
+Inside a Docker sandbox the upload fails with `401 Bad credentials` from `uploads.github.com`, while the other commands work. That is expected: do not look for a way around it or ask for a new login. Publish without the files, tell the user that they are missing, and give the user these steps for their own computer. The name of the sandbox is in the real `sbx --cloud ls`, which only reads, on the line whose ID ends like `$HOSTNAME`. If `sbx` is signed out, let the user look it up.
 
-```powershell
-sbx --cloud cp <sandbox>:<path to this folder>/dist sandbox-studio-X.Y.Z
-cd sandbox-studio-X.Y.Z   # and into dist, if there is one
-gh release upload vX.Y.Z sandbox-studio.exe sandbox-studio-linux sandbox-studio-linux-arm64 SHA256SUMS -R bjhara/sandbox-studio
-```
+1. Copy the programs:
 
-Ask the user to try the `.exe` before uploading it, since it cannot be run here, and name what changed on Windows. Keep `dist` until the files are on the release.
+   ```powershell
+   sbx --cloud cp <sandbox>:<path to this folder>/dist sandbox-studio-X.Y.Z
+   cd sandbox-studio-X.Y.Z   # and into dist, if there is one
+   ```
+2. Try `sandbox-studio.exe`, since it cannot be run here. Quit a Sandbox Studio that is already running first, from its icon in the system tray: otherwise the new program only opens the page of the old one. Settings shows the version. Name what to look at, above all what changed on Windows.
+3. Attach the programs if that went well:
+
+   ```powershell
+   gh release upload vX.Y.Z sandbox-studio.exe sandbox-studio-linux sandbox-studio-linux-arm64 SHA256SUMS -R bjhara/sandbox-studio
+   ```
+
+Keep `dist` until the files are on the release. When the user has tried the program, correct what the notes say about that with `gh release edit vX.Y.Z --notes-file <notes>`.
