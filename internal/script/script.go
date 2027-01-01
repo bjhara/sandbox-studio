@@ -63,12 +63,19 @@ func Claude(s spec.Spec, installed []catalog.Entry) string {
 			"defaultMode": s.Claude.PermissionMode, "disableBypassPermissionsMode": "disable",
 		}
 	}
+	// Claude Code ignores an effort level in the user's settings for its newer
+	// models. The highest level is no setting at all, only a variable, which
+	// /effort cannot overrule.
+	switch s.Claude.Effort {
+	case "":
+	case "max":
+		managed["env"] = map[string]any{"CLAUDE_CODE_EFFORT_LEVEL": "max"}
+	default:
+		managed["effortLevel"] = s.Claude.Effort
+	}
 	user := map[string]any{}
 	if s.Claude.Model != "" {
 		user["model"] = s.Claude.Model
-	}
-	if s.Claude.Effort != "" {
-		user["effortLevel"] = s.Claude.Effort
 	}
 
 	var b strings.Builder
