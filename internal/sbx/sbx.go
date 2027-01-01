@@ -480,7 +480,10 @@ func covers(rule, host string) bool {
 		addr, err := netip.ParseAddr(name)
 		return err == nil && network.Contains(addr)
 	}
-	expr := strings.NewReplacer(`\*\*\.`, `(.+\.)?`, `\*\*`, `.+`, `\*`, `[^.]+`).Replace(regexp.QuoteMeta(pattern))
+	expr := strings.NewReplacer(`\*\*`, `.+`, `\*`, `[^.]+`).Replace(regexp.QuoteMeta(pattern))
+	if below, ok := strings.CutPrefix(expr, `.+\.`); ok {
+		expr = `(.+\.)?` + below
+	}
 	ok, err := regexp.MatchString("^"+expr+"$", name)
 	return err == nil && ok
 }
