@@ -411,6 +411,26 @@ test('settings', async ({ page }) => {
   await shot(page, '08-settings')
 })
 
+test('the help page leads on to the other pages', async ({ page }) => {
+  const menu = page.getByRole('navigation', { name: 'Main' })
+  await expect(menu.getByRole('link')).toHaveText([/Sandboxes/, /Templates/, /Settings/, /Help/])
+  await menu.getByRole('link', { name: 'Help' }).click()
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible()
+  await expect(menu.getByRole('link', { name: 'Help' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByText('in it. The size small has 2 processors, so it costs $0.14 per hour. A stopped')).toBeVisible()
+  await shot(page, '10-help')
+  const links = await page.getByRole('article').getByRole('link').evaluateAll((all) => all.map((a) => a.getAttribute('href')!))
+  for (const to of new Set(links)) {
+    if (to.startsWith('/api/')) {
+      expect((await page.request.get(to)).ok(), to).toBe(true)
+      continue
+    }
+    await page.goto(to)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0)
+  }
+})
+
 test('limit sandboxes to chosen repositories', async ({ page }) => {
   await page.getByRole('link', { name: 'Settings' }).click()
   const row = page.getByRole('listitem').filter({ hasText: 'GitHub in sandboxes' })
@@ -437,7 +457,7 @@ test('limit sandboxes to chosen repositories', async ({ page }) => {
 
 test('fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
-  for (const path of ['/', '/new?template=web-app', '/templates', '/settings']) {
+  for (const path of ['/', '/new?template=web-app', '/templates', '/settings', '/help']) {
     await page.goto(path)
     await page.waitForTimeout(300)
     const extra = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)

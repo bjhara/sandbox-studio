@@ -6,6 +6,7 @@
   import { app, go, loadChecks, loadMeta, route } from './lib/state.svelte'
   import Box from './pages/Box.svelte'
   import Edit from './pages/Edit.svelte'
+  import Help from './pages/Help.svelte'
   import Home from './pages/Home.svelte'
   import Launching from './pages/Launching.svelte'
   import Settings from './pages/Settings.svelte'
@@ -28,7 +29,7 @@
   const missing = $derived(app.checks.filter((c) => c.state === 'missing').length)
   const waiting = $derived(cloud.boxes?.filter(needsYou).length ?? 0)
   const parts = $derived(route.path.split('/').filter(Boolean))
-  const section = $derived(parts[0] === 'templates' ? 'templates' : parts[0] === 'settings' ? 'settings' : 'home')
+  const section = $derived(['templates', 'settings', 'help'].includes(parts[0] ?? '') ? parts[0] : 'home')
 </script>
 
 <svelte:window onclick={follow} />
@@ -42,6 +43,7 @@
     <a href="/settings" aria-current={section === 'settings' ? 'page' : undefined}>
       Settings{#if missing}<span class="count" title="{missing} to fix">{missing}</span>{/if}
     </a>
+    <a href="/help" aria-current={section === 'help' ? 'page' : undefined}>Help</a>
   </nav>
   <a class="button primary" href="/new">New sandbox</a>
 </header>
@@ -64,6 +66,8 @@
       <Templates meta={app.meta} />
     {:else if parts[0] === 'settings'}
       <Settings />
+    {:else if parts[0] === 'help'}
+      <Help meta={app.meta} />
     {:else}
       <h1>Page not found</h1>
       <p><a href="/">Go to your sandboxes</a></p>
