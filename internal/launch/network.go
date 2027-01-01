@@ -61,10 +61,12 @@ func (e *Engine) Network(ctx context.Context, sandboxID string) (Network, error)
 	return out, nil
 }
 
-// Allow opens a host for one sandbox.
-func (e *Engine) Allow(ctx context.Context, sandboxID, host string) error {
-	if err := e.Sbx.Allow(ctx, sandboxID, host); err != nil {
-		return err
+// Allow opens a host for one sandbox. If that takes removing patterns that the
+// user has not agreed to, it returns them and changes nothing.
+func (e *Engine) Allow(ctx context.Context, sandboxID, host string, agreed []string) ([]string, error) {
+	patterns, err := e.Sbx.Allow(ctx, sandboxID, host, agreed)
+	if err != nil || len(patterns) > 0 {
+		return patterns, err
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -72,7 +74,7 @@ func (e *Engine) Allow(ctx context.Context, sandboxID, host string) error {
 		e.allowed = map[string]time.Time{}
 	}
 	e.allowed[sandboxID+" "+host] = time.Now()
-	return nil
+	return []string{}, nil
 }
 
 func (e *Engine) allowedAt(sandboxID, host string) time.Time {

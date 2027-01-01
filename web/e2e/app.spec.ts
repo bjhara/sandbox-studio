@@ -261,7 +261,7 @@ test('save a template, prebuild it, launch from it and delete it', async ({ page
   await page.getByRole('textbox', { name: 'Repository name' }).fill('gopher-app')
   await page.getByRole('textbox', { name: 'Repository name' }).blur()
   await page.getByText('Variables, setup commands and network').click()
-  await page.getByRole('textbox', { name: 'Block these hosts' }).fill('ads.example.com')
+  await page.getByRole('textbox', { name: 'Block these hosts' }).fill('ads.example.com\n*.tracker.example')
   await page.getByRole('button', { name: 'Launch' }).click()
   await expect(page.getByRole('heading', { name: 'gopher-app is ready' })).toBeVisible()
   await expect(page.getByText('Install Go 1.27')).toBeVisible()
@@ -383,6 +383,19 @@ test('a blocked host can be allowed', async ({ page }) => {
   await line.getByRole('button', { name: 'Allow' }).click()
   await expect(line).toContainText('Allowed, wait a few minutes')
   await expect(line.getByRole('button')).toHaveCount(0)
+
+  // A pattern blocks more than this host, so the page asks first.
+  const other = page.getByRole('listitem').filter({ hasText: 'www.tracker.example' })
+  await other.getByRole('button', { name: 'Allow' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Allow www.tracker.example?' })
+  await expect(dialog.getByText('*.tracker.example', { exact: true })).toBeVisible()
+  await shot(page, '07f-pattern')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(other).toContainText('Blocked 3 times')
+  await other.getByRole('button', { name: 'Allow' }).click()
+  await dialog.getByRole('button', { name: 'Remove the rule and allow' }).click()
+  await expect(other).toContainText('Allowed, wait a few minutes')
 })
 
 test('settings', async ({ page }) => {

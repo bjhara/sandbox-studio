@@ -16,6 +16,7 @@ What we learned by running `sbx` 0.57.0 against real cloud sandboxes, where it i
 - A sandbox that is created with `--allow-network` or `--deny-network` blocks everything that its own rules do not allow, also when the account allows everything. Even `--deny-network example.com` alone blocks GitHub. `--allow-network '**'` keeps the rest open. So the app repeats what the account allows. A list of 150 rules works. We have not tried an account that blocks by default.
 - `policy allow network --sandbox ID HOST` only works for sandboxes that were created with a rule, so the app gives them one when the account blocks by default.
 - A deny rule wins over an allow rule, so it has to be removed with `policy rm network --sandbox ID --resource RULE --force`. This also removes an allow rule with the same text.
+- In a rule, `*` stands for one part of a host name and `**` for one or more, according to `policy allow network --help`. A deny rule with a pattern has no exceptions, so the app asks the user before it removes one. We have not tried that against the real cloud.
 - A running sandbox picked up changed rules after between one and five minutes. Until then `policy ls ID` shows the old ones.
 
 The app runs `exec` in running sandboxes all the time to see what Claude is doing. So it keeps the deadline itself, in `internal/watch`, and Docker's is only the fallback for when the app is closed. The app lists the sandboxes right before, since `exec` would start a stopped one and that costs money.
