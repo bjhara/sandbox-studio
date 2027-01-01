@@ -86,4 +86,10 @@
   main { max-width: 68rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; display: grid; gap: 1.75rem; }
   main > :global(*) { min-width: 0; }
   main.full { max-width: none; padding: 1rem 1.5rem 1rem; }
+  @media (max-width: 40rem) {
+    header { justify-content: space-between; padding-inline: 1rem; }
+    /* A row of its own, below the name and the button. */
+    nav { order: 1; flex: 0 0 100%; gap: 0; }
+    nav a { padding-inline: 0.5rem; }
+  }
 </style>
