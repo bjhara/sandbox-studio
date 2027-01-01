@@ -3,6 +3,7 @@
   import { api, ApiError, get, message, post, type Meta, type Sandbox, type Spec, type Template } from '../lib/api'
   import Dialog from '../lib/Dialog.svelte'
   import { dollars, freeName, keyLabel, packageNames, toName } from '../lib/format'
+  import Info from '../lib/Info.svelte'
   import Logins from '../lib/Logins.svelte'
   import SpecForm from '../lib/SpecForm.svelte'
   import { app, go } from '../lib/state.svelte'
@@ -107,11 +108,14 @@
     <div class="stack">
       <section class="panel stack">
         {#if mode === 'sandbox'}
-          <label class="field">
-            <span>Name</span>
-            <input bind:value={spec.name} oninput={() => (named = true)} spellcheck="false" autocomplete="off" aria-invalid={Boolean(errors['name'])} />
-            {#if errors['name']}<span class="error">{errors['name']}</span>{/if}
-          </label>
+          <div class="explained">
+            <Info topic="name" />
+            <label class="field">
+              <span>Name</span>
+              <input bind:value={spec.name} oninput={() => (named = true)} spellcheck="false" autocomplete="off" aria-invalid={Boolean(errors['name'])} />
+              {#if errors['name']}<span class="error">{errors['name']}</span>{/if}
+            </label>
+          </div>
         {:else}
           <label class="field">
             <span>Template name</span>

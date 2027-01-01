@@ -38,7 +38,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 ## Conventions
 
 - `web/src/lib/api.ts` is written by hand to match the Go structs. Change both together.
-- A new choice for sandboxes usually touches `spec.go`, `script.go` or `launch.go`, `api.ts` and `SpecForm.svelte`.
+- A new choice for sandboxes usually touches `spec.go`, `script.go` or `launch.go`, `api.ts` and `SpecForm.svelte`. Explain it in `web/src/lib/help.ts`, which has the text behind the small i next to each setting, and change that text when the behaviour changes.
 - When the app starts using another `sbx` or `gh` command, teach `internal/fake` the same output as the real program.
 - Scripts in `internal/script` must be safe to run twice, because a failed launch is retried from the step that failed.
 - What one step finds out and a later one needs belongs in `Launch` and `store.Launch`, or it is lost when the app restarts.

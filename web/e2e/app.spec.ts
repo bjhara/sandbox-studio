@@ -25,10 +25,10 @@ test('launch from a template with an existing repository', async ({ page, contex
   await page.getByPlaceholder('owner/name').fill('octo/webshop')
   await page.getByPlaceholder('owner/name').blur()
   await expect(page.getByLabel('Name', { exact: true })).toHaveValue('webshop')
-  await page.getByLabel('Branch').selectOption('feature/cart')
+  await page.getByRole('combobox', { name: 'Branch' }).selectOption('feature/cart')
   await page.getByLabel('Node.js version').selectOption('24')
   await expect(page.getByText('Costs at most $1.12.')).toBeVisible()
-  await page.getByLabel('Stop when idle').selectOption('2h')
+  await page.getByRole('combobox', { name: 'Stop when idle' }).selectOption('2h')
   await expect(page.getByText('After 2 h', { exact: true })).toBeVisible()
   await shot(page, '02-new')
   await page.getByRole('button', { name: 'Launch' }).click()
@@ -166,6 +166,53 @@ test('mistakes are pointed out next to the field', async ({ page }) => {
   await expect(page.getByText(/^Use 2–63 letters/)).toBeVisible()
 })
 
+test('every setting is explained', async ({ page }) => {
+  await page.getByRole('link', { name: 'New sandbox' }).click()
+  await page.getByText('Variables, setup commands and network').click()
+  const explained = new Set<string>()
+  for (const choice of ['None', 'Existing', 'Create new']) {
+    await page.getByRole('radiogroup').getByText(choice, { exact: true }).click()
+    // Every field, and every tick box that is not a package, has an i of its own.
+    const missing = await page.evaluate(() =>
+      [...document.querySelectorAll('form :is(label.field, label.check)')]
+        .filter((l) => !l.closest('.package') && !l.parentElement!.querySelector(':scope > button[popovertarget]'))
+        .map((l) => l.textContent),
+    )
+    expect(missing).toEqual([])
+    for (const i of await page.getByRole('button', { name: /^About / }).all()) {
+      const name = (await i.getAttribute('aria-label'))!.slice('About '.length)
+      if (explained.has(name)) continue
+      explained.add(name)
+      await i.click()
+      const about = page.locator(':popover-open')
+      await expect(about.getByRole('heading', { name, exact: true })).toBeVisible()
+      await expect(about).toBeInViewport({ ratio: 1 })
+      await page.keyboard.press('Escape')
+      await expect(about).toHaveCount(0)
+    }
+  }
+  expect(explained.size).toBe(25)
+})
+
+test('an explanation leaves the setting alone', async ({ page }) => {
+  await page.getByRole('link', { name: 'New sandbox' }).click()
+  const sign = page.getByRole('checkbox', { name: /^Sign commits/ })
+  await expect(sign).toBeChecked()
+  await page.getByRole('button', { name: 'About Sign commits' }).click()
+  await expect(page.getByText('GitHub marks such commits as Verified')).toBeVisible()
+  await expect(sign).toBeChecked()
+  await page.getByRole('button', { name: 'About Size' }).click()
+  await expect(page.locator(':popover-open')).toHaveCount(1)
+  await expect(page.getByText('How many processors')).toBeVisible()
+  await shot(page, '02b-explained')
+  await page.getByRole('heading', { name: 'New sandbox' }).click()
+  await expect(page.getByText('How many processors')).toBeHidden()
+  // A click on the name of a setting still goes to the setting.
+  await page.locator('label').getByText('Size', { exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Size' })).toBeFocused()
+  await expect(page.locator(':popover-open')).toHaveCount(0)
+})
+
 test('packages bring along what they need', async ({ page }) => {
   await page.getByRole('link', { name: 'New sandbox' }).click()
   await page.getByRole('checkbox', { name: /Maven/ }).check()
@@ -192,10 +239,10 @@ test('save a template, prebuild it, launch from it and delete it', async ({ page
   await expect(row).toContainText('launches skip the installation')
   await shot(page, '06-templates')
   await row.getByRole('link', { name: 'Use' }).click()
-  await page.getByLabel('Repository name').fill('gopher-app')
-  await page.getByLabel('Repository name').blur()
+  await page.getByRole('textbox', { name: 'Repository name' }).fill('gopher-app')
+  await page.getByRole('textbox', { name: 'Repository name' }).blur()
   await page.getByText('Variables, setup commands and network').click()
-  await page.getByLabel('Block these hosts').fill('ads.example.com')
+  await page.getByRole('textbox', { name: 'Block these hosts' }).fill('ads.example.com')
   await page.getByRole('button', { name: 'Launch' }).click()
   await expect(page.getByRole('heading', { name: 'gopher-app is ready' })).toBeVisible()
   await expect(page.getByText('Install Go 1.27')).toBeVisible()
@@ -365,4 +412,8 @@ test('fits a phone', async ({ page }) => {
     expect(extra, `${path} must not scroll sideways`).toBeLessThanOrEqual(0)
     await shot(page, 'phone' + path.replace(/\W+/g, '-'))
   }
+  await page.goto('/new')
+  await page.getByRole('button', { name: 'About Permissions' }).click()
+  await expect(page.locator(':popover-open')).toBeInViewport({ ratio: 1 })
+  await shot(page, 'phone-explained')
 })
