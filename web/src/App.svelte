@@ -78,7 +78,7 @@
 <style>
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; padding: 0.6rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 650; color: var(--ink); text-decoration: none; }
-  nav { display: flex; gap: 0.25rem; flex: 1; }
+  nav { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1; }
   nav a { padding: 0.35rem 0.7rem; border-radius: var(--radius); color: var(--muted); text-decoration: none; }
   nav a:hover { color: var(--ink); }
   nav a[aria-current] { color: var(--ink); background: var(--sunken); }

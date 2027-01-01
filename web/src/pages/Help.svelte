@@ -21,9 +21,9 @@
 
   <h2>Get started</h2>
   <ol>
-    <li><strong>Log in once.</strong> The <a href="/">start page</a> lists what is missing, with a button for each. You find the same list in <a href="/settings">Settings</a>.</li>
+    <li><strong>Log in.</strong> The <a href="/">start page</a> lists what is missing, with a button for each. You mostly do this once. <a href="/settings">Settings</a> has the same list, and tells you if a login has expired.</li>
     <li><strong>Pick a template</strong> on the start page, or start <a href="/new">from scratch</a>. A template is a set of choices that are already made, such as the packages for a web app.</li>
-    <li><strong>Choose a repository</strong>, one that you have or a new one. The other settings have sensible values. Press the i next to a setting to read what it does.</li>
+    <li><strong>Choose a GitHub repository</strong>, one that you have or a new one. You can do without, but then the work is only in the sandbox. The other settings have sensible values. Press the i next to a setting to read what it does.</li>
     <li><strong>Write a first task</strong>, if you already know what you want done. Claude starts on it as soon as the sandbox is ready.</li>
     <li><strong>Press Launch.</strong> You can follow each step. The more packages, the longer it takes. Then open the sandbox, and Claude is there.</li>
   </ol>
@@ -33,9 +33,12 @@
     The page of a sandbox shows Claude Code in a terminal. Type to it as you would on your own computer. To leave, just close the tab or press {keyLabel(meta.defaults.detachKeys)}, unless you chose other keys. Claude goes on working, also if you turn off your computer.
   </p>
   <p>
+    It does so until the time is up that you chose under <em>Run for</em>. Then the sandbox stops, even in the middle of a task. Press <em>Add 1 h</em> if Claude needs longer.
+  </p>
+  <p>
     The <a href="/">list of sandboxes</a> shows where Claude is working, is done or needs an answer. Tick <em>Notify me</em> above the list, and keep the page open, to hear about it while you do other things.
   </p>
-  <p>Next to the terminal there is more that you may need:</p>
+  <p>Around the terminal there is more that you may need:</p>
   <ul>
     <li><strong>Open a shell</strong> to run commands yourself, beside Claude.</li>
     <li><strong>Your own terminal, SSH and VS Code</strong>, if you would rather not work in the browser.</li>
@@ -45,7 +48,7 @@
 
   <h2>Keep your work</h2>
   <p>
-    Files that Claude makes are in the sandbox and nowhere else until they are pushed to GitHub. So ask Claude to commit and push, or to open a pull request, before you let go of a sandbox.
+    Files that Claude makes are in the sandbox and nowhere else until they are pushed to GitHub. So ask Claude to commit and push, or to open a pull request, before you let go of a sandbox. That takes a repository. If you started without one, Claude can create it, unless you have limited sandboxes to certain repositories.
   </p>
   <p>
     <strong>Stop</strong> is like turning off a computer: the files are kept, and you can start it again. <strong>Delete</strong> removes everything for good. Both can tell you first if there is work that is not pushed. If you have chosen that a sandbox is deleted when its time is up, nobody asks.
@@ -53,15 +56,15 @@
 
   <h2>What it costs</h2>
   <p>
-    Docker charges {dollars(meta.pricePerCpuHour)} per processor and hour while a sandbox runs, even when nothing happens in it. {#if small}The size small has {small.cpus} processors, so it costs {dollars(small.cpus * meta.pricePerCpuHour)} per hour. {/if}A stopped sandbox costs nothing to run. What Claude does counts towards your Claude plan, as it does on your own computer.
+    Docker charges {dollars(meta.pricePerCpuHour)} per processor and hour while a sandbox runs, even when nothing happens in it. {#if small}The size small has {small.cpus} processors, so it costs {dollars(small.cpus * meta.pricePerCpuHour)} per hour.{/if} A stopped sandbox costs nothing to run. What Claude does is paid through your Claude login, as on your own computer.
   </p>
   <p>
-    Two settings keep the cost down. <em>Run for</em> is a time limit, and <em>Stop when idle</em> stops a sandbox that nobody uses. The app warns you before it stops an idle one. Keep Sandbox Studio running for this to work well: without it nothing stops for being idle, and Docker counts the time limit from when the sandbox was last used.
+    Two settings keep the cost down. <em>Run for</em> is a time limit, and <em>Stop when idle</em> stops a sandbox where Claude has nothing to do, or has waited too long for your answer. The files are kept. Keep Sandbox Studio running for this to work well: without it nothing stops for being idle, and Docker counts the time limit from when the sandbox was last used.
   </p>
 
   <h2>Save time with templates</h2>
   <p>
-    If you often make the same choices, press <em>Save as template</em> when you set up a sandbox. It saves everything except the name and which repository to use. On the <a href="/templates">Templates</a> page you can change your templates, and export one to share it.
+    If you often make the same choices, press <em>Save as template</em> when you set up a sandbox. It saves everything except the name and which repository to use. On the <a href="/templates">Templates</a> page you can change your templates, and export one to share it. The file holds all your choices, also the values of variables, so look for secrets in it first.
   </p>
   <p>
     <strong>Prebuild</strong> installs the packages of a template once and keeps the result with Docker. New sandboxes from it are then ready sooner.

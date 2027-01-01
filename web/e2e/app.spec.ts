@@ -464,6 +464,13 @@ test('fits a phone', async ({ page }) => {
     expect(extra, `${path} must not scroll sideways`).toBeLessThanOrEqual(0)
     await shot(page, 'phone' + path.replace(/\W+/g, '-'))
   }
+  // The menu is the widest part that cannot shrink.
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto('/help')
+  await expect(page.getByRole('heading', { name: 'Help', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'a narrow phone').toBeLessThanOrEqual(0)
+  await shot(page, 'phone-narrow')
+  await page.setViewportSize({ width: 390, height: 800 })
   await page.goto('/new')
   await page.getByRole('button', { name: 'About Permissions' }).click()
   await expect(page.locator(':popover-open')).toBeInViewport({ ratio: 1 })
