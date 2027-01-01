@@ -456,8 +456,8 @@ func (c *Client) Allow(ctx context.Context, sandbox, host string, agreed []strin
 }
 
 // covers reports whether a network rule applies to a host. In a rule, * stands
-// for one part of a name and ** for one or more. Without a port it applies to
-// all of them.
+// for one part of a name and ** for one or more, but **.example.com also covers
+// example.com. Without a port it applies to all of them.
 func covers(rule, host string) bool {
 	split := func(s string) (name, port string) {
 		if name, port, err := net.SplitHostPort(s); err == nil {
@@ -481,6 +481,9 @@ func covers(rule, host string) bool {
 		return err == nil && network.Contains(addr)
 	}
 	expr := strings.NewReplacer(`\*\*`, `.+`, `\*`, `[^.]+`).Replace(regexp.QuoteMeta(pattern))
+	if below, ok := strings.CutPrefix(expr, `.+\.`); ok {
+		expr = `(.+\.)?` + below
+	}
 	ok, err := regexp.MatchString("^"+expr+"$", name)
 	return err == nil && ok
 }
