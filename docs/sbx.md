@@ -16,7 +16,9 @@ What we learned by running `sbx` 0.57.0 against real cloud sandboxes, where it i
 - A sandbox that is created with `--allow-network` or `--deny-network` blocks everything that its own rules do not allow, also when the account allows everything. Even `--deny-network example.com` alone blocks GitHub. `--allow-network '**'` keeps the rest open. So the app repeats what the account allows. A list of 150 rules works. We have not tried an account that blocks by default.
 - `policy allow network --sandbox ID HOST` only works for sandboxes that were created with a rule, so the app gives them one when the account blocks by default.
 - A deny rule wins over an allow rule, so it has to be removed with `policy rm network --sandbox ID --resource RULE --force`. This also removes an allow rule with the same text.
-- In a rule, `*` stands for one part of a host name and `**` for one or more, according to `policy allow network --help`. A deny rule with a pattern has no exceptions, so the app asks the user before it removes one. We have not tried that against the real cloud.
+- In a rule, `*` stands for one part of a host name or a piece of one: `*.amazonaws.com` covers `s3.amazonaws.com` but not `s3.us-east-1.amazonaws.com`, and `w*.iana.org` covers `www.iana.org`. `**.example.org` covers all names below `example.org` and also `example.org` itself, which `--help` does not say. A rule for a range of addresses, such as `1.1.1.1/32`, does not block a name that leads there.
+- A deny rule with a pattern has no exceptions, so the app asks the user before it removes one.
+- A host that does not exist is refused with the same 403 as a blocked one, but it is not in `policy log`.
 - A running sandbox picked up changed rules after between one and five minutes. Until then `policy ls ID` shows the old ones.
 
 The app runs `exec` in running sandboxes all the time to see what Claude is doing. So it keeps the deadline itself, in `internal/watch`, and Docker's is only the fallback for when the app is closed. The app lists the sandboxes right before, since `exec` would start a stopped one and that costs money.
