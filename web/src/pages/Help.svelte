@@ -21,7 +21,7 @@
 
   <h2>Get started</h2>
   <ol>
-    <li><strong>Log in.</strong> The <a href="/">start page</a> lists what is missing, with a button for each. You mostly do this once. <a href="/settings">Settings</a> has the same list, and tells you if a login has expired.</li>
+    <li><strong>Log in.</strong> The <a href="/">start page</a> lists what is missing, with a button for each. You mostly do this once. <a href="/settings">Settings</a> has the same list, and shows if something has to be done again, such as when a GitHub token has expired.</li>
     <li><strong>Pick a template</strong> on the start page, or start <a href="/new">from scratch</a>. A template is a set of choices that are already made, such as the packages for a web app.</li>
     <li><strong>Choose a GitHub repository</strong>, one that you have or a new one. You can do without, but then the work is only in the sandbox. The other settings have sensible values. Press the i next to a setting to read what it does.</li>
     <li><strong>Write a first task</strong>, if you already know what you want done. Claude starts on it as soon as the sandbox is ready.</li>
@@ -33,7 +33,7 @@
     The page of a sandbox shows Claude Code in a terminal. Type to it as you would on your own computer. To leave, just close the tab or press {keyLabel(meta.defaults.detachKeys)}, unless you chose other keys. Claude goes on working, also if you turn off your computer.
   </p>
   <p>
-    It does so until the time is up that you chose under <em>Run for</em>. Then the sandbox stops, even in the middle of a task. Press <em>Add 1 h</em> if Claude needs longer.
+    It does so until the time is up that you chose under <em>Run for</em>. Then the sandbox stops, or is deleted if you chose that, even in the middle of a task. Press <em>Add 1 h</em> if Claude needs longer.
   </p>
   <p>
     The <a href="/">list of sandboxes</a> shows where Claude is working, is done or needs an answer. Tick <em>Notify me</em> above the list, and keep the page open, to hear about it while you do other things.

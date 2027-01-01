@@ -471,6 +471,8 @@ test('fits a phone', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'a narrow phone').toBeLessThanOrEqual(0)
   await shot(page, 'phone-narrow')
   await page.setViewportSize({ width: 390, height: 800 })
+  const tops = await page.getByRole('navigation', { name: 'Main' }).getByRole('link').evaluateAll((all) => all.map((a) => a.getBoundingClientRect().top))
+  expect(new Set(tops).size, 'the menu is one row').toBe(1)
   await page.goto('/new')
   await page.getByRole('button', { name: 'About Permissions' }).click()
   await expect(page.locator(':popover-open')).toBeInViewport({ ratio: 1 })
