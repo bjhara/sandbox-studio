@@ -15,6 +15,19 @@ web/e2e/start.sh 7391                            # try the app with a simulated 
 
 The browser tests share one simulated account and run in order, so a test further down may need those above it. `SHOTS=<folder>` makes them save screenshots. Look at those after changing the page.
 
+While you work on the page, run only what you need, and `./check.sh` when you are done:
+
+```bash
+cd web && npm run check && npm run build && SHOTS=<folder> npx playwright test -g '<test>'
+```
+
+- The browser tests use port 7499, so only one run at a time works, also across worktrees. `check.sh` is such a run.
+- Find elements by role and name, or within their section. Plain text often matches several, since closed explanations and the options of a select are in the page too.
+- Look at layout changes 320, 390 and 1280 pixels wide. The test "fits a phone" finds what is too wide, but not what merely looks bad.
+- A script of your own that uses Playwright must be in `web/` to find it. Delete it afterwards.
+- Svelte drops spaces just inside `{#if}` and `{/if}`. Put them outside.
+- A new git worktree has no `web/node_modules`. Copy it from here with `cp -a`.
+
 `check.sh` also looks up known vulnerabilities, so it needs the internet and can start failing without a change here. Update the library then.
 
 There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHub Actions.
@@ -59,7 +72,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 Before you create a pull request, have a subagent review the changes. This applies to every pull request, and there is no need to ask the user first. If you cannot start one, tell the user and let them decide.
 
 1. Get `./check.sh` to pass and commit the work on its branch, so the review is about what the checks cannot find.
-2. Start a new subagent with the model `sonnet`, not a fork: it should see the code without your reasoning. Tell it what the change is meant to do, and to read this file and `git diff origin/main...HEAD`. Ask for bugs, broken rules from this file (above all Safety) and missing tests, each with file, line and how it goes wrong. It must not edit files or run real `sbx --cloud` commands.
+2. Start a new subagent with the model `sonnet`, not a fork: it should see the code without your reasoning. Tell it what the change is meant to do, and to read this file and `git diff origin/main...HEAD`. Ask for bugs, broken rules from this file (above all Safety) and missing tests, each with file, line and how it goes wrong. It must not edit files, run `./check.sh` or the browser tests, or run real `sbx --cloud` commands. If the change has text for users, also ask it to compare every sentence with the code: that has found the most serious mistakes.
 3. Check each finding against the code yourself. Fix the real ones, run `./check.sh` again and commit. If the fixes change more than a few lines, have the new changes reviewed too.
 4. Create the pull request. Tell the user what the review found, and which findings you did not fix and why.
 
