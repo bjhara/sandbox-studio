@@ -186,6 +186,46 @@ git commit -q --allow-empty -m two; touch new
 	}
 }
 
+func TestEffortIsAManagedSetting(t *testing.T) {
+	for effort, want := range map[string][2]string{"": {}, "low": {"low", ""}, "xhigh": {"xhigh", ""}, "max": {"", "max"}} {
+		home := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(home, ".local/bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// Keep the script away from the real /etc.
+		if err := os.WriteFile(filepath.Join(home, ".local/bin/sudo"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		s := spec.Default()
+		s.Claude.Effort = effort
+		if out, err := bash(t, home, Claude(s, nil)); err != nil {
+			t.Fatal(err, out)
+		}
+		data, err := os.ReadFile(filepath.Join(home, ".config/sandbox-studio/managed.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var managed struct {
+			EffortLevel string
+			Env         map[string]string
+		}
+		if err := json.Unmarshal(data, &managed); err != nil {
+			t.Fatal(err)
+		}
+		if got := [2]string{managed.EffortLevel, managed.Env["CLAUDE_CODE_EFFORT_LEVEL"]}; got != want {
+			t.Errorf("%q: the setting and the variable are %q, want %q", effort, got, want)
+		}
+		// Newer models ignore it there.
+		user, err := os.ReadFile(filepath.Join(home, ".claude/settings.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(user), "effortLevel") {
+			t.Errorf("%q: the user's settings are %s", effort, user)
+		}
+	}
+}
+
 func TestClaudeGetsItsManagedSettings(t *testing.T) {
 	home := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(home, ".local/bin"), 0o755); err != nil {
