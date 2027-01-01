@@ -12,7 +12,7 @@ const topics = {
     title: 'Name',
     text: [
       'What this sandbox is called in the list on the start page, and in the commands for attaching to it from your own terminal.',
-      'It is suggested from the template or repository until you type one yourself. Use 2–63 letters, numbers or hyphens. Two sandboxes cannot have the same name, so pick something that tells them apart, such as the project and what you are working on.',
+      'It is suggested from the template or repository until you type one yourself. Use 2–63 letters, numbers or hyphens, starting and ending with a letter or number. Two sandboxes cannot have the same name, so pick something that tells them apart, such as the project and what you are working on.',
     ],
   },
   repoMode: {
@@ -20,7 +20,7 @@ const topics = {
     text: [
       'Decides what is in the project folder when Claude starts.',
       '“None” gives an empty folder. Nothing in it is saved anywhere else, so it is lost if the sandbox is deleted. “Existing” clones a repository you already have. “Create new” makes one on your GitHub account, adds a few starting files and pushes them.',
-      'With a repository, Claude can push branches and open pull requests. Which repositories sandboxes can reach is chosen in Settings, under GitHub in sandboxes.',
+      'This is not about access. Every sandbox, also with “None”, can use the GitHub access you have stored to push and open pull requests. Which repositories that covers is chosen in Settings, under GitHub in sandboxes.',
     ],
   },
   repo: {
@@ -42,13 +42,13 @@ const topics = {
     title: 'Repository name',
     text: [
       'The name of the new repository. It is created on your own GitHub account when you press Launch, and stays there when the sandbox is deleted.',
-      'Use letters, numbers, dots, hyphens or underscores, without the owner in front. You cannot use the name of a repository you already have. The sandbox gets the same name, unless you have typed another one.',
+      'Use letters, numbers, dots, hyphens or underscores, without the owner in front. You cannot use the name of a repository you already have. The name of the sandbox is suggested from it, unless you have typed one yourself.',
     ],
   },
   repoDescription: {
     title: 'Description',
     text: [
-      'One line about what the project is. GitHub shows it next to the repository name, and it becomes the first line of the README.',
+      'One line about what the project is. GitHub shows it next to the repository name, and it is put under the title in the README.',
       'Claude can read the README, so a clear sentence here also helps it understand what you are building. You can leave it empty and change it on GitHub later.',
     ],
   },
@@ -95,7 +95,7 @@ const topics = {
     title: 'Stop when idle',
     text: [
       'Stops the sandbox when nobody has used it for this long, to save money. The files are kept, and you can start it again. The page warns you 20 minutes ahead and has a button to keep it running.',
-      'It counts as used while Claude or its subagents work, while someone types in a terminal, while an editor is connected and while something heavy runs, such as a build. Claude waiting for your answer counts as idle, and so does a web server that you only look at in the browser.',
+      'It counts as used while Claude or its subagents work, while someone types in a terminal, while VS Code or Cursor is connected and while something heavy runs, such as a build. Claude waiting for your answer counts as idle, and so does a web server that you only look at in the browser.',
       'This only works while Sandbox Studio is running on your computer. Otherwise the sandbox runs until its time is up.',
     ],
   },
@@ -112,14 +112,14 @@ const topics = {
     text: [
       'Languages, databases and tools that are installed while the sandbox is launched, so that Claude can build and test right away. Claude is told what is there. Some have a version to choose, and what a package needs is added for you.',
       'Choose what the project uses. Each one makes the launch a little longer, and you can install more later: ask Claude, or do it yourself in a shell.',
-      'If you often use the same packages, save them as a template and press Prebuild on the Templates page. Launches from it then skip the installation.',
+      'If you often use the same packages, save them as a template and press Prebuild on the Templates page. Launches from it then skip the installation. This does not work with the included size.',
     ],
   },
   model: {
     title: 'Model',
     text: [
       'Which Claude model does the work. Larger models handle harder tasks, but are slower and use up your plan’s limits sooner.',
-      'Opus suits most coding. Sonnet is good for lighter, well-defined tasks, and Haiku for simple ones that should go fast. Fable is for the hardest and longest tasks. With “Claude Code’s default”, Claude Code picks the one it recommends for your account.',
+      'Opus suits most coding. Sonnet is good for lighter, well-defined tasks, and Haiku for simple ones that should go fast. Fable is for the hardest and longest tasks, but on some plans it costs extra, and Claude may ask about that before it starts. With “Claude Code’s default”, Claude Code picks the one it recommends for your account.',
       'You get the newest version of the model you choose. To change it while you work, type /model in Claude.',
     ],
   },
@@ -128,7 +128,7 @@ const topics = {
     text: [
       'How much Claude thinks before it answers or acts. More effort helps with tricky bugs, design and work where details matter, but takes longer and uses more of your plan’s limits.',
       '“Default” uses the level that is recommended for the model and is right for most work. Go lower for small, quick changes. Go higher when Claude misses things or the problem is hard. “Maximum” can overthink easy tasks.',
-      'To change it while you work, type /effort in Claude. New sessions start at the level you choose here again. “Maximum” is fixed: /effort cannot change it, and subagents use it too.',
+      'To change it while you work, type /effort in Claude. Unless this is “Default”, new sessions go back to the level you choose here. “Maximum” is fixed: /effort cannot change it, and subagents use it too.',
     ],
   },
   permissions: {
@@ -136,23 +136,23 @@ const topics = {
     text: [
       'How much Claude may do without asking you. “Work without asking” lets it edit files and run commands on its own, which fits a first task that you leave it alone with. The sandbox is separate from your computer, but Claude can still use the network and push to your GitHub repositories.',
       '“Auto” also works on its own, but a safety check looks at the actions and stops risky ones. “Edit files freely” asks before most commands. “Plan first” looks around and shows you a plan before it changes anything. “Ask before each action” asks before every edit and most commands.',
-      'When Claude asks, it waits for you, and a waiting sandbox counts as idle. Press Shift+Tab in Claude to switch while you work.',
+      'When Claude asks, it waits for you, and a waiting sandbox counts as idle. Press Shift+Tab in Claude to switch while you work. “Work without asking” is only available there if you choose it here.',
     ],
   },
   sign: {
     title: 'Sign commits',
     text: [
       'Puts a signature on each commit that shows it was made with your key. GitHub marks such commits as Verified, and some repositories only accept signed ones.',
-      'The app has made a key just for this. For the mark to show, the key has to be added to your GitHub account, which the app helps you with on the start page, and the email address in Settings has to belong to your account.',
+      'The app has made a key just for this. For the mark to show, the key has to be added to your GitHub account, which the app helps you with on the start page, and the email address of the commits has to belong to your account. Settings shows which one is used.',
       'The key is copied into the sandbox. It gives no access to your repositories, but a program in the sandbox could sign commits as you. Turn this off if you do not trust what will run there.',
     ],
   },
   attribution: {
     title: 'Let Claude credit itself',
     text: [
-      'Claude Code normally adds a “Co-Authored-By” line to its commits and “Generated with Claude Code” to its pull requests. This decides if it may.',
+      'Claude Code normally adds a “Co-Authored-By” line to its commits and “Generated with Claude Code” to its pull requests. This decides if the app turns that off.',
       'When it is off, commits and pull requests have only your name. Turn it on if your team or the project wants to see when AI has been used.',
-      'It applies to everything Claude does in this sandbox, whatever the settings in the repository say. Commits that are already made are not changed.',
+      'Off applies to everything Claude does in this sandbox, whatever the settings in the repository say. On leaves it to Claude Code and those settings. Commits that are already made are not changed.',
     ],
   },
   instructions: {
@@ -166,7 +166,7 @@ const topics = {
   firstPrompt: {
     title: 'First task',
     text: [
-      'The first message to Claude. It is sent when packages, repository and setup commands are in place, and Claude starts working even if you are not there.',
+      'The first message to Claude. It is sent at the end of the launch, and Claude starts working even if you are not there. That also happens if a package or a setup command has failed, so mention what Claude cannot do without.',
       'Write it as you would in the chat: what you want done, where to look and how you can tell that it is finished. If you want to leave Claude to it, set Permissions to “Work without asking” or “Auto”. Otherwise it may soon stop and wait for an answer.',
       'Leave it empty to open the sandbox and start the conversation yourself.',
     ],
@@ -176,7 +176,7 @@ const topics = {
     text: [
       'Names and values that every program in the sandbox can read, such as DATABASE_URL or an API key that your project needs. They are set when the sandbox is created, so they are there for the setup commands too.',
       'Claude, and everything it runs, can read them. Use keys made for testing, with as little access as possible. You do not need to add logins for Claude or GitHub, since the sandbox already has them.',
-      'If you save a template, the values are stored as plain text on your computer.',
+      'If you save a template, the values are stored as plain text on your computer, and they are in the file if you export the template to share it.',
     ],
   },
   setup: {
@@ -200,7 +200,7 @@ const topics = {
     text: [
       'Hosts on the internet that nothing in the sandbox may contact, neither Claude nor the programs it runs. Write one per line, such as ads.example.com. Use it to keep the sandbox away from, for example, a production server.',
       'Blocking wins over allowing, so a host that is in both lists is blocked. Everything else that your Docker account allows still works.',
-      'If you block something that turns out to be needed, you can allow it under Network on the sandbox page. It can take a few minutes before that works.',
+      'If you block something that turns out to be needed, you can allow it under Network on the sandbox page. It can take a few minutes before that works. It does not work for hosts blocked with a pattern, such as *.example.com.',
     ],
   },
 } satisfies Record<string, Help>

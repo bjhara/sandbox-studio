@@ -194,6 +194,25 @@ test('every setting is explained', async ({ page }) => {
   expect(explained.size).toBe(25)
 })
 
+test('explanations fit in a low window, also for a template', async ({ page }) => {
+  await page.getByRole('link', { name: 'Templates' }).click()
+  await page.getByRole('link', { name: 'New template' }).click()
+  await page.getByText('Variables, setup commands and network').click()
+  for (const size of [{ width: 1280, height: 560 }, { width: 667, height: 375 }]) {
+    await page.setViewportSize(size)
+    const buttons = await page.getByRole('button', { name: /^About / }).all()
+    expect(buttons.length).toBeGreaterThan(15)
+    for (const i of buttons) {
+      // In the middle there is the least room on either side.
+      await i.evaluate((b) => b.scrollIntoView({ block: 'center' }))
+      await i.click()
+      await expect(page.locator(':popover-open')).toBeInViewport({ ratio: 1 })
+      if (size.height === 560 && (await i.getAttribute('aria-label')) === 'About Permissions') await shot(page, '02c-low')
+      await page.keyboard.press('Escape')
+    }
+  }
+})
+
 test('an explanation leaves the setting alone', async ({ page }) => {
   await page.getByRole('link', { name: 'New sandbox' }).click()
   const sign = page.getByRole('checkbox', { name: /^Sign commits/ })
