@@ -34,8 +34,11 @@ type Box struct {
 	TTL   time.Duration `json:"ttl"`
 	Ports []int         `json:"ports,omitempty"`
 	// Allow and Deny are the rules of the sandbox itself.
-	Allow   []string  `json:"allow,omitempty"`
-	Deny    []string  `json:"deny,omitempty"`
+	Allow []string `json:"allow,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
+	// Removed holds deny rules that are gone but still listed, as they are for
+	// some minutes.
+	Removed []string  `json:"removed,omitempty"`
 	Traffic []Attempt `json:"traffic,omitempty"`
 	// StoppedAt is when a sandbox that is stopping gets there.
 	StoppedAt time.Time `json:"stoppedAt"`
@@ -514,7 +517,7 @@ func (w *World) SetClaude(ref, state string) error {
 // policy returns the rules that apply in a sandbox. Its own rules replace what
 // the account allows, as Docker does it.
 func (w *World) policy(b *Box) (mode string, allow, deny []string) {
-	deny = slices.Concat(b.Deny, w.AccountDeny)
+	deny = slices.Concat(b.Deny, b.Removed, w.AccountDeny)
 	switch {
 	case len(b.Allow)+len(b.Deny) == 0:
 		return w.NetworkMode, w.AccountAllow, deny

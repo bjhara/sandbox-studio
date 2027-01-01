@@ -124,7 +124,8 @@ func TestPatternsAreOnlyRemovedWhenTheUserAgrees(t *testing.T) {
 	}
 	for _, agreed := range [][]string{nil, {"*.example.com"}, {"*.other.org"}} {
 		code, out := allow(agreed...)
-		if code != 200 || !slices.Contains(out["patterns"].([]any), any("**.example.com")) {
+		// All of them every time, so that agreeing to the answer is enough.
+		if code != 200 || !slices.Equal(out["patterns"].([]any), []any{"**.example.com", "*.example.com"}) {
 			t.Errorf("agreed to %v: %d %v", agreed, code, out)
 		}
 		if len(box.Deny) != 3 || !slices.Equal(box.Allow, before) {
@@ -152,6 +153,24 @@ func TestPatternsAreOnlyRemovedWhenTheUserAgrees(t *testing.T) {
 	}
 	if !slices.Equal(box.Allow, before) {
 		t.Errorf("the rules were changed: %v", box.Allow)
+	}
+}
+
+func TestARuleThatWasJustRemovedIsNoObstacle(t *testing.T) {
+	r := newRig(t)
+	s := request("box")
+	s.Network.Deny = []string{"**.example.com", "www.example.com"}
+	id := r.launch(s, "").SandboxID
+	box := r.world.Boxes[0]
+	for _, host := range []string{"api.example.com:443", "www.example.com:443", "www.example.com:443"} {
+		code, out := r.do("POST", "/api/sandboxes/"+id+"/network", map[string]any{"host": host, "agreed": []string{"**.example.com"}})
+		if code != 200 || len(out["patterns"].([]any)) != 0 || !slices.Contains(box.Allow, host) {
+			t.Errorf("%s: %d %v %v", host, code, out, box.Allow)
+		}
+		box.Removed = []string{"**.example.com", "www.example.com"}
+	}
+	if len(box.Deny) != 0 {
+		t.Errorf("still denied: %v", box.Deny)
 	}
 }
 

@@ -401,7 +401,7 @@ func (c *Client) Policy(ctx context.Context, sandbox string) (Policy, error) {
 // deny it, since a deny rule always wins. It takes a few minutes to have effect.
 //
 // A rule with a pattern denies other hosts as well, and there are no exceptions
-// to it. So it is only removed if it is among those the user agreed to. If not,
+// to it. So they are only removed if the user agreed to all of them. If not,
 // nothing is changed and the patterns are returned.
 func (c *Client) Allow(ctx context.Context, sandbox, host string, agreed []string) ([]string, error) {
 	account, err := c.Policy(ctx, "")
@@ -418,16 +418,18 @@ func (c *Client) Allow(ctx context.Context, sandbox, host string, agreed []strin
 		return nil, err
 	}
 	var rules, patterns []string
+	ask := false
 	for _, rule := range slices.Compact(slices.Sorted(slices.Values(p.Deny))) {
 		if !covers(rule, host) {
 			continue
 		}
 		rules = append(rules, rule)
-		if strings.ContainsAny(rule, "*/") && !slices.Contains(agreed, rule) {
+		if strings.ContainsAny(rule, "*/") {
 			patterns = append(patterns, rule)
+			ask = ask || !slices.Contains(agreed, rule)
 		}
 	}
-	if len(patterns) > 0 {
+	if ask {
 		return patterns, nil
 	}
 	allow := func() error {
@@ -437,10 +439,11 @@ func (c *Client) Allow(ctx context.Context, sandbox, host string, agreed []strin
 	if err := allow(); err != nil {
 		return nil, err
 	}
-	// These are the rules in force, so some may have been removed already.
 	for _, rule := range rules {
-		if _, err := c.ok(ctx, "policy", "rm", "network", "--sandbox", sandbox, "--resource", rule, "--force"); err != nil {
-			return nil, fmt.Errorf("the rule %s still blocks %s. If it was just removed, wait a few minutes. Otherwise it belongs to your Docker account, where you can change it on https://app.docker.com (%w)", rule, host, err)
+		_, err := c.ok(ctx, "policy", "rm", "network", "--sandbox", sandbox, "--resource", rule, "--force")
+		// A rule is listed for some minutes after it was removed.
+		if err != nil && !strings.Contains(err.Error(), "no allow or deny rule matches") {
+			return nil, fmt.Errorf("the rule %s still blocks %s, and could not be removed: %w", rule, host, err)
 		}
 		if rule == host {
 			// That removed the new rule as well.
