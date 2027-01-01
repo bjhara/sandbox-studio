@@ -31,7 +31,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 - `internal/tray`: the icon in the system tray, and messages to the user, on Windows. The program has no terminal there, so do not rely on printed text. `icon.ico` is `web/public/favicon.svg` in seven sizes
 - `internal/watch`: looks into running sandboxes to see what Claude is doing, and stops idle ones
 - `internal/fake`: imitates `sbx` and `gh` for tests and the demo
-- `web/src`: the page. `lib/api.ts` has the types, `pages/` one file per page
+- `web/src`: the page. `lib/api.ts` has the types, `pages/` one file per page. `pages/Help.svelte` is the overview for users
 
 `launch`, `sbx`, `gh`, `store` and `term` have few or no tests of their own. The tests in `internal/server` run them through the API, against the fake. Add tests there.
 
@@ -39,6 +39,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 
 - `web/src/lib/api.ts` is written by hand to match the Go structs. Change both together.
 - A new choice for sandboxes usually touches `spec.go`, `script.go` or `launch.go`, `api.ts` and `SpecForm.svelte`. Explain it in `web/src/lib/help.ts`, which has the text behind the small i next to each setting, and change that text when the behaviour changes.
+- When you add, change or remove a feature, read `web/src/pages/Help.svelte` and make sure that it is still true and mentions what a new user needs to know. Keep it an overview: details about a setting belong in `help.ts`, and about installing and files in `README.md`, which has to be up to date too.
 - When the app starts using another `sbx` or `gh` command, teach `internal/fake` the same output as the real program.
 - Scripts in `internal/script` must be safe to run twice, because a failed launch is retried from the step that failed.
 - What one step finds out and a later one needs belongs in `Launch` and `store.Launch`, or it is lost when the app restarts.

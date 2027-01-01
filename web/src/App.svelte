@@ -6,6 +6,7 @@
   import { app, go, loadChecks, loadMeta, route } from './lib/state.svelte'
   import Box from './pages/Box.svelte'
   import Edit from './pages/Edit.svelte'
+  import Help from './pages/Help.svelte'
   import Home from './pages/Home.svelte'
   import Launching from './pages/Launching.svelte'
   import Settings from './pages/Settings.svelte'
@@ -28,7 +29,7 @@
   const missing = $derived(app.checks.filter((c) => c.state === 'missing').length)
   const waiting = $derived(cloud.boxes?.filter(needsYou).length ?? 0)
   const parts = $derived(route.path.split('/').filter(Boolean))
-  const section = $derived(parts[0] === 'templates' ? 'templates' : parts[0] === 'settings' ? 'settings' : 'home')
+  const section = $derived(['templates', 'settings', 'help'].includes(parts[0] ?? '') ? parts[0] : 'home')
 </script>
 
 <svelte:window onclick={follow} />
@@ -42,6 +43,7 @@
     <a href="/settings" aria-current={section === 'settings' ? 'page' : undefined}>
       Settings{#if missing}<span class="count" title="{missing} to fix">{missing}</span>{/if}
     </a>
+    <a href="/help" aria-current={section === 'help' ? 'page' : undefined}>Help</a>
   </nav>
   <a class="button primary" href="/new">New sandbox</a>
 </header>
@@ -64,6 +66,8 @@
       <Templates meta={app.meta} />
     {:else if parts[0] === 'settings'}
       <Settings />
+    {:else if parts[0] === 'help'}
+      <Help meta={app.meta} />
     {:else}
       <h1>Page not found</h1>
       <p><a href="/">Go to your sandboxes</a></p>
@@ -74,7 +78,7 @@
 <style>
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; padding: 0.6rem 1.5rem; background: var(--surface); border-bottom: 1px solid var(--line); }
   .brand { display: flex; align-items: center; gap: 0.55rem; font-weight: 650; color: var(--ink); text-decoration: none; }
-  nav { display: flex; gap: 0.25rem; flex: 1; }
+  nav { display: flex; flex-wrap: wrap; gap: 0.25rem; flex: 1; }
   nav a { padding: 0.35rem 0.7rem; border-radius: var(--radius); color: var(--muted); text-decoration: none; }
   nav a:hover { color: var(--ink); }
   nav a[aria-current] { color: var(--ink); background: var(--sunken); }
@@ -82,4 +86,10 @@
   main { max-width: 68rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; display: grid; gap: 1.75rem; }
   main > :global(*) { min-width: 0; }
   main.full { max-width: none; padding: 1rem 1.5rem 1rem; }
+  @media (max-width: 40rem) {
+    header { justify-content: space-between; padding-inline: 1rem; }
+    /* A row of its own, below the name and the button. */
+    nav { order: 1; flex: 0 0 100%; gap: 0; }
+    nav a { padding-inline: 0.5rem; }
+  }
 </style>
