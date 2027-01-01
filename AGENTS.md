@@ -72,4 +72,35 @@ If you push more changes to an open pull request, have those reviewed before you
 
 ## Release
 
-On an up-to-date `main`: `git tag -a vX.Y.Z -m "..."`, `./check.sh --build`, push the tag, then `gh release create vX.Y.Z dist/*`. Tag first, because the version is built into the programs. Only release when the user asks.
+Only release when the user asks. New features raise the middle number, a release with only fixes the last one.
+
+1. Be on `main`, up to date and without changes. Read `git log <last tag>..HEAD` and the pull requests in it, above all what they say about limits and what was not tested.
+2. Tag first, because the version is built into the programs: `git tag -a vX.Y.Z -m "Sandbox Studio X.Y.Z"`. Do not push the tag yet.
+3. Build, and replace the old checksums, which `check.sh` does not do:
+
+   ```bash
+   ./check.sh --build
+   dist/sandbox-studio-linux --version   # must be vX.Y.Z, without "-dirty"
+   (cd dist && sha256sum sandbox-studio.exe sandbox-studio-linux sandbox-studio-linux-arm64 > SHA256SUMS)
+   ```
+
+   If a check fails, delete the local tag, fix the problem through a pull request and start again.
+4. Write the notes in a temporary file, in the style of the last release (`gh release view`): who should update and why, then New, Fixed and Good to know, for users and with pull request numbers. Good to know says what existing sandboxes do not get, which programs nobody has run yet, and how to build the program if none is attached.
+5. Push the tag, make a draft, add the files and publish:
+
+   ```bash
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z --draft --verify-tag --title vX.Y.Z --notes-file <notes>
+   gh release upload vX.Y.Z dist/sandbox-studio.exe dist/sandbox-studio-linux dist/sandbox-studio-linux-arm64 dist/SHA256SUMS
+   gh release edit vX.Y.Z --draft=false --latest
+   ```
+
+Inside a Docker sandbox the upload fails with `401 Bad credentials` from `uploads.github.com`, while the other commands work. That is expected: do not look for a way around it or ask for a new login. Publish without the files, tell the user that they are missing, and give these commands for the user's own computer. The name of the sandbox is in `sbx --cloud ls`, on the line whose ID ends like `$HOSTNAME`.
+
+```powershell
+sbx --cloud cp <sandbox>:<path to this folder>/dist sandbox-studio-X.Y.Z
+cd sandbox-studio-X.Y.Z   # and into dist, if there is one
+gh release upload vX.Y.Z sandbox-studio.exe sandbox-studio-linux sandbox-studio-linux-arm64 SHA256SUMS -R bjhara/sandbox-studio
+```
+
+Ask the user to try the `.exe` before uploading it, since it cannot be run here, and name what changed on Windows. Keep `dist` until the files are on the release.
