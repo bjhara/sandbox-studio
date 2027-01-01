@@ -200,7 +200,7 @@ const topics = {
     text: [
       'Hosts on the internet that nothing in the sandbox may contact, neither Claude nor the programs it runs. Write one per line, such as ads.example.com. Use it to keep the sandbox away from, for example, a production server.',
       'Blocking wins over allowing, so a host that is in both lists is blocked. Everything else that your Docker account allows still works.',
-      'If you block something that turns out to be needed, you can allow it under Network on the sandbox page. It can take a few minutes before that works. A pattern, such as *.example.com, has no exceptions: to allow one of its hosts, the whole pattern has to be removed. What your Docker account blocks can only be changed there.',
+      'If you block something that turns out to be needed, you can allow it under Network on the sandbox page. It can take a few minutes before that works. A pattern, such as *.example.com, has no exceptions: to allow one of its hosts, the whole pattern has to be removed. Rules in your Docker account that block a host can only be changed at Docker.',
     ],
   },
 } satisfies Record<string, Help>
