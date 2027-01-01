@@ -7,7 +7,9 @@
   const { title, text } = $derived(help[topic])
 </script>
 
-<button type="button" class="info" popovertarget={id} aria-label="About {title}">i</button>
+<button type="button" class="info" popovertarget={id} aria-label="About {title}">
+  <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.75" /><path d="M8 7.6v3.4M8 5v.01" /></svg>
+</button>
 <div {id} popover class="about">
   <h3>{title}</h3>
   {#each text as paragraph (paragraph)}<p>{paragraph}</p>{/each}
@@ -15,12 +17,14 @@
 
 <style>
   .info {
-    position: relative; flex: none; width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; border-color: var(--muted); border-radius: 50%;
-    background: none; color: var(--muted); font: 600 0.75rem/1 Georgia, serif;
+    position: relative; flex: none; width: 1rem; height: 1rem; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+    background: none; color: var(--quiet);
   }
+  svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; }
+  path { stroke-width: 1.6; }
   /* Easier to hit than it looks. */
-  .info::after { content: ''; position: absolute; inset: -0.4rem; }
-  .info:hover, .info:has(+ :popover-open) { border-color: var(--accent); color: var(--accent); }
+  .info::after { content: ''; position: absolute; inset: -0.45rem; }
+  .info:hover, .info:has(+ :popover-open) { color: var(--accent); }
   .about {
     width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; padding: 1rem 1.15rem;
     border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink);

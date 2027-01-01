@@ -5,6 +5,8 @@
   --sunken: light-dark(#e2ebe9, #0a1416);
   --ink: light-dark(#12292c, #e2ecea);
   --muted: light-dark(#52676a, #93a9a9);
+  /* For small icons. Just above the contrast of 3:1 that WCAG asks for on --surface. */
+  --quiet: light-dark(#7d8d8f, #677b7d);
   --line: light-dark(#cbd9d7, #29434a);
   --accent: light-dark(#0f646a, #63c5c4);
   --on-accent: light-dark(#ffffff, #062326);
