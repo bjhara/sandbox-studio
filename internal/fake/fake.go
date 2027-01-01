@@ -394,7 +394,7 @@ func (w *World) exec(name string, args []string, stdin string, out, errOut io.Wr
 				b.Allow = append(b.Allow, args[i+1])
 			case "--deny-network":
 				b.Deny = append(b.Deny, args[i+1])
-				b.Reach(args[i+1], true, time.Now())
+				b.Reach(strings.ReplaceAll(args[i+1], "*", "www"), true, time.Now())
 			}
 		}
 		b.Reach("api.anthropic.com:443", false, time.Now())

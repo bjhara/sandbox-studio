@@ -56,6 +56,8 @@
   let network = $state<Network | null>(null)
   let networkError = $state('')
   let allowing = $state('')
+  // A host that can only be allowed by removing these rules.
+  let asking = $state<{ host: string; patterns: string[] } | null>(null)
   $effect(() => {
     if (running) return poll(loadNetwork, 30_000)
   })
@@ -67,11 +69,13 @@
       networkError = message(e)
     }
   }
-  async function allow(host: string) {
+  async function allow(host: string, agreed: string[] = []) {
     allowing = host
+    asking = null
     try {
-      await post(`/sandboxes/${id}/network`, { host })
-      await loadNetwork()
+      const { patterns } = await post<{ patterns: string[] }>(`/sandboxes/${id}/network`, { host, agreed })
+      if (patterns.length) asking = { host, patterns }
+      else await loadNetwork()
     } catch (e) {
       networkError = message(e)
     } finally {
@@ -230,6 +234,20 @@
     <p>This adds a <code>sbx_cloud</code> entry to the SSH configuration on this computer. You only need it once, and again after updating sbx.</p>
     <Terminal kind="ssh-setup" height="16rem" />
     <form method="dialog"><button>Close</button></form>
+  </Dialog>
+{/if}
+
+{#if asking}
+  {const ask = $derived(asking)}
+  {const many = $derived(ask.patterns.length > 1)}
+  <Dialog title="Allow {ask.host}?" onclose={() => (asking = null)}>
+    <p>{many ? 'These rules block it, together with other hosts:' : 'This rule blocks it, together with other hosts:'}</p>
+    <ul>{#each ask.patterns as p (p)}<li><code>{p}</code></li>{/each}</ul>
+    <p>Docker cannot make an exception for one host, so {many ? 'the rules have' : 'the whole rule has'} to be removed from this sandbox. The other hosts can then be reached too, unless something else blocks them.</p>
+    <div class="row">
+      <button class="primary" onclick={() => allow(ask.host, ask.patterns)}>{many ? 'Remove the rules' : 'Remove the rule'} and allow</button>
+      <button onclick={() => (asking = null)}>Cancel</button>
+    </div>
   </Dialog>
 {/if}
 

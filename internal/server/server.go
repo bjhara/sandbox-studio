@@ -721,6 +721,8 @@ var oneHost = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]*$`)
 func (s *Server) allow(r *http.Request, id string) (any, error) {
 	in, err := read[struct {
 		Host string `json:"host"`
+		// Agreed holds the patterns that the user lets go of.
+		Agreed []string `json:"agreed"`
 	}](r)
 	if err != nil {
 		return nil, err
@@ -728,7 +730,8 @@ func (s *Server) allow(r *http.Request, id string) (any, error) {
 	if !oneHost.MatchString(in.Host) {
 		return nil, bad("That is not a host name.")
 	}
-	return nil, s.Engine.Allow(r.Context(), id, in.Host)
+	patterns, err := s.Engine.Allow(r.Context(), id, in.Host, in.Agreed)
+	return map[string]any{"patterns": patterns}, err
 }
 
 func (s *Server) port(f func(*sbx.Client, context.Context, string, int) error) func(*http.Request, string) (any, error) {

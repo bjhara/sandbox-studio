@@ -112,6 +112,49 @@ func TestAllowingAHostRemovesTheRuleThatBlocksIt(t *testing.T) {
 	}
 }
 
+func TestPatternsAreOnlyRemovedWhenTheUserAgrees(t *testing.T) {
+	r := newRig(t)
+	s := request("box")
+	s.Network.Deny = []string{"*.example.com", "**.example.com", "*.other.org"}
+	id := r.launch(s, "").SandboxID
+	box := r.world.Boxes[0]
+	before := slices.Clone(box.Allow)
+	allow := func(agreed ...string) (int, map[string]any) {
+		return r.do("POST", "/api/sandboxes/"+id+"/network", map[string]any{"host": "www.example.com:443", "agreed": agreed})
+	}
+	for _, agreed := range [][]string{nil, {"*.example.com"}, {"*.other.org"}} {
+		code, out := allow(agreed...)
+		if code != 200 || !slices.Contains(out["patterns"].([]any), any("**.example.com")) {
+			t.Errorf("agreed to %v: %d %v", agreed, code, out)
+		}
+		if len(box.Deny) != 3 || !slices.Equal(box.Allow, before) {
+			t.Fatalf("agreed to %v, and the rules were changed: %v %v", agreed, box.Allow, box.Deny)
+		}
+	}
+	// Nothing was allowed, so the page must not say so.
+	_, out := r.do("GET", "/api/sandboxes/"+id+"/network", nil)
+	for _, h := range out["blocked"].([]any) {
+		if h.(map[string]any)["waiting"].(bool) {
+			t.Errorf("waiting for %v", h)
+		}
+	}
+	if code, out := allow("*.example.com", "**.example.com", "*.other.org"); code != 200 || len(out["patterns"].([]any)) != 0 {
+		t.Errorf("%d %v", code, out)
+	}
+	if !slices.Equal(box.Deny, []string{"*.other.org"}) || !slices.Contains(box.Allow, "www.example.com:443") {
+		t.Errorf("the rules are %v %v", box.Allow, box.Deny)
+	}
+
+	// The account's rules stay, whatever the user agrees to here.
+	r.world.AccountDeny, before = []string{"*.example.com"}, slices.Clone(box.Allow)
+	if code, out := allow("*.example.com"); code != 502 || !strings.Contains(out["error"].(string), "*.example.com blocks www.example.com:443. It belongs to your Docker account") {
+		t.Errorf("%d %v", code, out)
+	}
+	if !slices.Equal(box.Allow, before) {
+		t.Errorf("the rules were changed: %v", box.Allow)
+	}
+}
+
 func TestRulesCanBeChangedLater(t *testing.T) {
 	r := newRig(t)
 	if r.launch(request("open"), "").Status != launch.Done || len(r.world.Boxes[0].Allow) != 0 {

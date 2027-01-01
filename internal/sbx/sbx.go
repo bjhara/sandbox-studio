@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"os"
 	"regexp"
 	"slices"
@@ -396,38 +397,87 @@ func (c *Client) Policy(ctx context.Context, sandbox string) (Policy, error) {
 	return out, c.json(ctx, &out, args...)
 }
 
-// Allow opens a host for one sandbox and removes the rules that deny exactly
-// that host. It takes a few minutes to have effect.
-func (c *Client) Allow(ctx context.Context, sandbox, host string) error {
+// Allow opens a host for one sandbox and removes the rules of the sandbox that
+// deny it, since a deny rule always wins. It takes a few minutes to have effect.
+//
+// A rule with a pattern denies other hosts as well, and there are no exceptions
+// to it. So it is only removed if it is among those the user agreed to. If not,
+// nothing is changed and the patterns are returned.
+func (c *Client) Allow(ctx context.Context, sandbox, host string, agreed []string) ([]string, error) {
+	account, err := c.Policy(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, rule := range account.Deny {
+		if covers(rule, host) {
+			return nil, fmt.Errorf("the rule %s blocks %s. It belongs to your Docker account, where you can change it on https://app.docker.com", rule, host)
+		}
+	}
+	p, err := c.Policy(ctx, sandbox)
+	if err != nil {
+		return nil, err
+	}
+	var rules, patterns []string
+	for _, rule := range slices.Compact(slices.Sorted(slices.Values(p.Deny))) {
+		if !covers(rule, host) {
+			continue
+		}
+		rules = append(rules, rule)
+		if strings.ContainsAny(rule, "*/") && !slices.Contains(agreed, rule) {
+			patterns = append(patterns, rule)
+		}
+	}
+	if len(patterns) > 0 {
+		return patterns, nil
+	}
 	allow := func() error {
 		_, err := c.ok(ctx, "policy", "allow", "network", "--sandbox", sandbox, host)
 		return err
 	}
 	if err := allow(); err != nil {
-		return err
-	}
-	p, err := c.Policy(ctx, sandbox)
-	if err != nil {
-		return err
-	}
-	name := host
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		name = h
+		return nil, err
 	}
 	// These are the rules in force, so some may have been removed already.
-	for _, rule := range slices.Compact(slices.Sorted(slices.Values(p.Deny))) {
-		if rule != host && rule != name {
-			continue
-		}
+	for _, rule := range rules {
 		if _, err := c.ok(ctx, "policy", "rm", "network", "--sandbox", sandbox, "--resource", rule, "--force"); err != nil {
-			return fmt.Errorf("a rule still blocks %s. If it was just removed, wait a few minutes. Otherwise it belongs to your Docker account, where you can change it on https://app.docker.com (%w)", host, err)
+			return nil, fmt.Errorf("the rule %s still blocks %s. If it was just removed, wait a few minutes. Otherwise it belongs to your Docker account, where you can change it on https://app.docker.com (%w)", rule, host, err)
 		}
 		if rule == host {
 			// That removed the new rule as well.
 			if err := allow(); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+// covers reports whether a network rule applies to a host. In a rule, * stands
+// for one part of a name and ** for one or more. Without a port it applies to
+// all of them.
+func covers(rule, host string) bool {
+	split := func(s string) (name, port string) {
+		if name, port, err := net.SplitHostPort(s); err == nil {
+			return strings.ToLower(name), port
+		}
+		return strings.ToLower(strings.Trim(s, "[]")), ""
+	}
+	pattern, only := split(rule)
+	name, port := split(host)
+	if port == "" {
+		port = "443" // as sbx does
+	}
+	if only != "" && only != port {
+		return false
+	}
+	if pattern == name {
+		return true
+	}
+	if network, err := netip.ParsePrefix(pattern); err == nil {
+		addr, err := netip.ParseAddr(name)
+		return err == nil && network.Contains(addr)
+	}
+	expr := strings.NewReplacer(`\*\*`, `.+`, `\*`, `[^.]+`).Replace(regexp.QuoteMeta(pattern))
+	ok, err := regexp.MatchString("^"+expr+"$", name)
+	return err == nil && ok
 }
