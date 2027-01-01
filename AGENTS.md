@@ -15,6 +15,19 @@ web/e2e/start.sh 7391                            # try the app with a simulated 
 
 The browser tests share one simulated account and run in order, so a test further down may need those above it. `SHOTS=<folder>` makes them save screenshots. Look at those after changing the page.
 
+While you work on the page, run only what you need, and `./check.sh` when you are done:
+
+```bash
+cd web && npm run check && npm run build && SHOTS=<folder> npx playwright test -g '<test>'
+```
+
+- The browser tests use port 7499, so only one run at a time works, also across worktrees. `check.sh` is such a run.
+- Find elements by role and name, or within their section. Plain text often matches several, since closed explanations and the options of a select are in the page too.
+- Look at layout changes 320, 390 and 1280 pixels wide. The test "fits a phone" finds what is too wide, but not what merely looks bad.
+- A script of your own that uses Playwright must be in `web/` to find it. Delete it afterwards.
+- Svelte drops spaces just inside `{#if}` and `{/if}`. Put them outside.
+- A new git worktree has no `web/node_modules`. Copy it from here with `cp -a`.
+
 `check.sh` also looks up known vulnerabilities, so it needs the internet and can start failing without a change here. Update the library then.
 
 There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHub Actions.
@@ -59,7 +72,7 @@ There is no hosted CI, on purpose: `check.sh` is the only gate. Do not add GitHu
 Before you create a pull request, have a subagent review the changes. This applies to every pull request, and there is no need to ask the user first. If you cannot start one, tell the user and let them decide.
 
 1. Get `./check.sh` to pass and commit the work on its branch, so the review is about what the checks cannot find.
-2. Start a new subagent with the model `sonnet`, not a fork: it should see the code without your reasoning. Tell it what the change is meant to do, and to read this file and `git diff origin/main...HEAD`. Ask for bugs, broken rules from this file (above all Safety) and missing tests, each with file, line and how it goes wrong. It must not edit files or run real `sbx --cloud` commands.
+2. Start a new subagent with the model `sonnet`, not a fork: it should see the code without your reasoning. Tell it what the change is meant to do, and to read this file and `git diff origin/main...HEAD`. Ask for bugs, broken rules from this file (above all Safety) and missing tests, each with file, line and how it goes wrong. It must not edit files, run `./check.sh` or the browser tests, or run real `sbx --cloud` commands. If the change has text for users, also ask it to compare every sentence with the code: that has found the most serious mistakes.
 3. Check each finding against the code yourself. Fix the real ones, run `./check.sh` again and commit. If the fixes change more than a few lines, have the new changes reviewed too.
 4. Create the pull request. Tell the user what the review found, and which findings you did not fix and why.
 
@@ -72,4 +85,42 @@ If you push more changes to an open pull request, have those reviewed before you
 
 ## Release
 
-On an up-to-date `main`: `git tag -a vX.Y.Z -m "..."`, `./check.sh --build`, push the tag, then `gh release create vX.Y.Z dist/*`. Tag first, because the version is built into the programs. Only release when the user asks.
+Only release when the user asks. New features raise the middle number, a release with only fixes the last one.
+
+1. Be on `main`, up to date and without changes. Read `git log <last tag>..HEAD` and the pull requests in it, above all what they say about limits and what was not tested.
+2. Tag first, because the version is built into the programs: `git tag -a vX.Y.Z -m "Sandbox Studio X.Y.Z"`. Do not push the tag yet.
+3. Build, and replace the old checksums, which `check.sh` does not do:
+
+   ```bash
+   ./check.sh --build
+   dist/sandbox-studio-linux --version   # must be vX.Y.Z, without "-dirty"
+   (cd dist && sha256sum sandbox-studio.exe sandbox-studio-linux sandbox-studio-linux-arm64 > SHA256SUMS)
+   ```
+
+   If a check fails, delete the local tag, fix the problem through a pull request and start again.
+4. Write the notes in a temporary file, in the style of the last release (`gh release view`): who should update and why, then New, Fixed and Good to know, for users and with pull request numbers. Good to know says what existing sandboxes do not get, which programs nobody has run yet, and how to build the program if none is attached.
+5. Push the tag, make a draft, add the files and publish:
+
+   ```bash
+   git push origin vX.Y.Z
+   gh release create vX.Y.Z --draft --verify-tag --title vX.Y.Z --notes-file <notes>
+   gh release upload vX.Y.Z dist/sandbox-studio.exe dist/sandbox-studio-linux dist/sandbox-studio-linux-arm64 dist/SHA256SUMS
+   gh release edit vX.Y.Z --draft=false --latest
+   ```
+
+Inside a Docker sandbox the upload fails with `401 Bad credentials` from `uploads.github.com`, while the other commands work. That is expected: do not look for a way around it or ask for a new login. Publish without the files, tell the user that they are missing, and give the user these steps for their own computer. The name of the sandbox is in the real `sbx --cloud ls`, which only reads, on the line whose ID ends like `$HOSTNAME`. If `sbx` is signed out, let the user look it up.
+
+1. Copy the programs:
+
+   ```powershell
+   sbx --cloud cp <sandbox>:<path to this folder>/dist sandbox-studio-X.Y.Z
+   cd sandbox-studio-X.Y.Z   # and into dist, if there is one
+   ```
+2. Try `sandbox-studio.exe`, since it cannot be run here. Quit a Sandbox Studio that is already running first, from its icon in the system tray: otherwise the new program only opens the page of the old one. Settings shows the version. Name what to look at, above all what changed on Windows.
+3. Attach the programs if that went well:
+
+   ```powershell
+   gh release upload vX.Y.Z sandbox-studio.exe sandbox-studio-linux sandbox-studio-linux-arm64 SHA256SUMS -R bjhara/sandbox-studio
+   ```
+
+Keep `dist` until the files are on the release. When the user has tried the program, correct what the notes say about that with `gh release edit vX.Y.Z --notes-file <notes>`.
