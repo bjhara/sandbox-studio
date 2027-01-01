@@ -29,7 +29,7 @@ Inside a sandbox:
 - Node.js 26 needs `libatomic1`.
 - `apt-get update` can fail in the first seconds after creation, so it is tried three times.
 - Claude reads `/etc/claude-code/managed-settings.json`, which wins over settings in the repository. This is how attribution is turned off.
-- Claude Code ignores `effortLevel` in `~/.claude/settings.json` for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and newer, so the effort is in the managed settings. `max` is not allowed there and is set with the variable `CLAUDE_CODE_EFFORT_LEVEL`, which `/effort` cannot overrule. Tried with Claude Code 2.1.358 and Opus 5.6.
+- Claude Code ignores `effortLevel` in `~/.claude/settings.json` for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and newer, so the effort is in the managed settings. `max` is not allowed there and is set with the variable `CLAUDE_CODE_EFFORT_LEVEL`, which neither `/effort` nor the `effort` of a subagent or skill can overrule. Tried with Claude Code 2.1.358 and Opus 5.6.
 - The image runs a short Claude session of its own right after the sandbox is made. It can still be running when the app installs its hooks.
 - Hooks in the managed settings note what Claude is doing in `~/.config/sandbox-studio/state`. After a permission is given, the state stays `waiting` until the tool has finished, because no hook tells about the answer.
 - The `Stop` hook also runs when Claude ends its turn while subagents go on in the background. Its input lists them in `background_tasks`. When they finish or are killed, Claude gets another turn and `Stop` runs again. The input of `Interrupt` has no such list, so after Esc the state is `done` until a subagent finishes its next tool. Tried with Claude Code 2.1.358.
