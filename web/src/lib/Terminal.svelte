@@ -42,6 +42,14 @@
     term.onResize(({ cols, rows }) => send(JSON.stringify({ cols, rows })))
     // Ctrl+C copies when text is selected; Ctrl+V pastes. Everything else goes to the sandbox.
     term.attachCustomKeyEventHandler((e) => {
+      // xterm.js sends the same for Enter with and without Shift or Ctrl. Claude takes what Ctrl+J sends as a new line.
+      if (kind === 'claude' && e.key === 'Enter' && (e.shiftKey || e.ctrlKey) && !e.altKey && !e.metaKey && !e.isComposing) {
+        if (e.type === 'keydown') {
+          e.preventDefault() // or a keypress follows, which sends Enter after all
+          term.input('\n')
+        }
+        return false
+      }
       if (e.type !== 'keydown' || !e.ctrlKey || e.altKey) return true
       if (e.key === 'c' && term.hasSelection()) {
         void navigator.clipboard.writeText(term.getSelection())

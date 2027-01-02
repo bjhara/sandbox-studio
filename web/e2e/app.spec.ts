@@ -361,6 +361,28 @@ test('Claude is not opened before the launch has given the first task', async ({
   await expect(page.getByText('Claude has not been given its first task yet')).toHaveCount(0)
 })
 
+test('Shift and Ctrl with Enter start a new line in Claude, but not in a shell', async ({ page }) => {
+  const sent: Record<string, string> = {}
+  page.on('websocket', (ws) => {
+    const kind = new URL(ws.url()).searchParams.get('kind')!
+    sent[kind] = ''
+    // Text is about the size of the terminal. Keys are binary.
+    ws.on('framesent', ({ payload }) => { if (typeof payload !== 'string') sent[kind] += payload.toString() })
+  })
+  await page.getByRole('link', { name: 'gopher-app', exact: true }).click()
+  const press = async () => {
+    const terminal = page.locator('.screen:not(.off)')
+    await expect(terminal.locator('.xterm-rows')).toContainText('Pretend terminal')
+    await terminal.locator('.xterm').click()
+    for (const key of ['a', 'Shift+Enter', 'b', 'Control+Enter', 'c', 'Enter', 'd']) await page.keyboard.press(key)
+  }
+  await press()
+  await expect.poll(() => sent.claude).toBe('a\nb\nc\rd')
+  await page.getByRole('button', { name: 'Open a shell' }).click()
+  await press()
+  await expect.poll(() => sent.shell).toBe('a\rb\rc\rd')
+})
+
 test('stop and start', async ({ page }) => {
   const row = page.getByRole('row').filter({ hasText: 'gopher-app' })
   await row.getByRole('button', { name: 'Stop' }).click()
