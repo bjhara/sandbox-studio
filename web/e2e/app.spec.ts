@@ -378,6 +378,16 @@ test('Shift and Ctrl with Enter start a new line in Claude, but not in a shell',
   }
   await press()
   await expect.poll(() => sent.claude).toBe('a\nb\nc\rd')
+  // Text that is still being composed, as in Korean, comes before the new line.
+  await page.locator('.screen:not(.off) textarea').evaluate(async (area: HTMLTextAreaElement) => {
+    area.dispatchEvent(new CompositionEvent('compositionstart'))
+    area.value += '한'
+    area.dispatchEvent(new CompositionEvent('compositionupdate', { data: '한' }))
+    await new Promise((done) => setTimeout(done, 20))
+    area.dispatchEvent(new CompositionEvent('compositionend', { data: '한' }))
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, shiftKey: true, bubbles: true, cancelable: true }))
+  })
+  await expect.poll(() => sent.claude).toBe('a\nb\nc\rd한\n')
   await page.getByRole('button', { name: 'Open a shell' }).click()
   await press()
   await expect.poll(() => sent.shell).toBe('a\rb\rc\rd')
