@@ -361,6 +361,38 @@ test('Claude is not opened before the launch has given the first task', async ({
   await expect(page.getByText('Claude has not been given its first task yet')).toHaveCount(0)
 })
 
+test('Shift and Ctrl with Enter start a new line in Claude, but not in a shell', async ({ page }) => {
+  const sent: Record<string, string> = {}
+  page.on('websocket', (ws) => {
+    const kind = new URL(ws.url()).searchParams.get('kind')!
+    sent[kind] = ''
+    // Text is about the size of the terminal. Keys are binary.
+    ws.on('framesent', ({ payload }) => { if (typeof payload !== 'string') sent[kind] += payload.toString() })
+  })
+  await page.getByRole('link', { name: 'gopher-app', exact: true }).click()
+  const press = async () => {
+    const terminal = page.locator('.screen:not(.off)')
+    await expect(terminal.locator('.xterm-rows')).toContainText('Pretend terminal')
+    await terminal.locator('.xterm').click()
+    for (const key of ['a', 'Shift+Enter', 'b', 'Control+Enter', 'c', 'Enter', 'd']) await page.keyboard.press(key)
+  }
+  await press()
+  await expect.poll(() => sent.claude).toBe('a\nb\nc\rd')
+  // Text that is still being composed, as in Korean, comes before the new line.
+  await page.locator('.screen:not(.off) textarea').evaluate(async (area: HTMLTextAreaElement) => {
+    area.dispatchEvent(new CompositionEvent('compositionstart'))
+    area.value += '한'
+    area.dispatchEvent(new CompositionEvent('compositionupdate', { data: '한' }))
+    await new Promise((done) => setTimeout(done, 20))
+    area.dispatchEvent(new CompositionEvent('compositionend', { data: '한' }))
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, shiftKey: true, bubbles: true, cancelable: true }))
+  })
+  await expect.poll(() => sent.claude).toBe('a\nb\nc\rd한\n')
+  await page.getByRole('button', { name: 'Open a shell' }).click()
+  await press()
+  await expect.poll(() => sent.shell).toBe('a\rb\rc\rd')
+})
+
 test('stop and start', async ({ page }) => {
   const row = page.getByRole('row').filter({ hasText: 'gopher-app' })
   await row.getByRole('button', { name: 'Stop' }).click()

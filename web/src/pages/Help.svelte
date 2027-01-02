@@ -30,7 +30,7 @@
 
   <h2>Work with Claude</h2>
   <p>
-    The page of a sandbox shows Claude Code in a terminal. Type to it as you would on your own computer. To leave, just close the tab or press {keyLabel(meta.defaults.detachKeys)}, unless you chose other keys. Claude goes on working, also if you turn off your computer.
+    The page of a sandbox shows Claude Code in a terminal. Type to it as you would on your own computer. Shift+Enter or Ctrl+Enter starts a new line, and Enter sends. To leave, just close the tab or press {keyLabel(meta.defaults.detachKeys)}, unless you chose other keys. Claude goes on working, also if you turn off your computer.
   </p>
   <p>
     It does so until the time is up that you chose under <em>Run for</em>. Then the sandbox stops, or is deleted if you chose that, even in the middle of a task. Press <em>Add 1 h</em> if Claude needs longer.
